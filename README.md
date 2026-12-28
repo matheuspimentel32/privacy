@@ -13,6 +13,8 @@ make dev
 
 Abra http://localhost:5173 e escolha "Entrar com a conta Microsoft". O IdP local mostra uma pessoa por perfil. As portas 5173, 3100, 4100, 5442 e 8343 precisam estar livres.
 
+Para entrar com a conta root, gere a senha provisória com `npm run root:reset -w @csd/api` e use o formulário da mesma tela, com o usuário `root`. O primeiro acesso exige nova senha e o cadastro do autenticador.
+
 O sistema começa vazio. Para preencher:
 1. Como administrador, em Administração, Cadastros: baixe o modelo, preencha e importe as listas e os departamentos.
 2. Como CGDP, Encarregado ou Colaborador, em Inventário de Dados: baixe o modelo e importe as atividades.

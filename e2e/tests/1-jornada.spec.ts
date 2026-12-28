@@ -33,10 +33,10 @@ test('colaborador cadastra atividade nas cinco etapas e não a revisa', async ({
   await expect(page.getByLabel(/^Dono do processo/)).toHaveValue(/\d+/);
   await choose(page, 'Processo', 'processo fictício');
   await page.getByLabel(/^Nome da atividade/).fill('controle fictício'); await page.getByLabel(/^Descrição/).fill('Registro de entrada e saída.');
-  await choose(page, 'Dados pessoais', 'Nome completo', 'Dado inventado'); await choose(page, 'Dados sensíveis', 'Biometria'); await choose(page, 'Categoria de titulares', 'Pessoa funcionária');
+  await choose(page, 'Dados pessoais', 'Nome completo', 'Dado inventado'); await choose(page, 'Dados pessoais sensíveis', 'Biometria'); await choose(page, 'Categoria de titulares', 'Pessoa funcionária');
   await page.getByRole('button', { name: 'Avançar' }).click();
   await page.getByRole('radio', { name: /^Controlador/ }).check(); await choose(page, 'Finalidade', 'Controle de acesso'); await yes(page, /essenciais/); await choose(page, 'Base legal', 'Interesse legítimo');
-  await expect(page.getByText('não se aplica ao art. 11')).toBeVisible();
+  await expect(page.getByText('não consta do art. 11')).toBeVisible();
   await page.getByRole('button', { name: 'Avançar' }).click();
   await choose(page, 'Sistemas e repositórios', 'Sistema Fictício'); await choose(page, 'Localização geográfica', 'País distante');
   await expect(page.getByText('transferência internacional')).toBeVisible();
@@ -45,7 +45,7 @@ test('colaborador cadastra atividade nas cinco etapas e não a revisa', async ({
   await expect(page.getByRole('heading', { level: 1, name: 'CONTROLE FICTÍCIO' })).toBeVisible();
   await expect(page.getByText('Pendente de revisão').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Marcar como revisada' })).toHaveCount(0);
-  await expect(page.getByText('[RESTRITO | RESTRICTED]')).toHaveCount(0);
+  await expect(page.getByText('RESTRITO')).toHaveCount(0);
 });
 
 test('teclado: menu abre, setas navegam, Enter inclui, Backspace remove e Esc fecha', async ({ page }) => {
@@ -94,7 +94,7 @@ test('DPIA: sete etapas, regras da base legal e do risco residual', async ({ pag
   await expect(page.getByRole('button', { name: 'Remover Fornecedor fictício' })).toHaveCount(0);
   await choose(page, 'Prazo de retenção', '5 anos'); await yes(page, /transferência internacional/, 'Não'); await yes(page, /são necessários/);
   // Dado sensível torna a base incompatível, e o campo é limpo.
-  await page.getByRole('button', { name: /^2\. / }).click(); await choose(page, 'Dados sensíveis', 'Biometria'); await next.click(); await next.click();
+  await page.getByRole('button', { name: /^2\. / }).click(); await choose(page, 'Dados pessoais sensíveis', 'Biometria'); await next.click(); await next.click();
   await expect(page.getByRole('button', { name: 'Remover Interesse legítimo' })).toHaveCount(0); await expect(next).toBeDisabled(); await choose(page, 'Base legal', 'Obrigação legal'); await next.click();
   await choose(page, 'Riscos', 'Acesso indevido'); await choose(page, 'Impactos aos titulares', 'Constrangimento'); await page.getByRole('button', { name: /^Impacto Perdas Graves, probabilidade Eventual/ }).click(); await next.click();
   await next.click();

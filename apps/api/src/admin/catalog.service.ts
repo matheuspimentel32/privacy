@@ -15,6 +15,8 @@ const used = (i: { _count: Record<string, number> }): number => Object.values(i.
 export const LIST_COLUMNS = ['Lista', 'Nome', 'Explicação', 'Explicação para dado sensível', 'Ativo', 'Dados comuns', 'Dados sensíveis', 'Marcador'];
 export const ORG_COLUMNS = ['Departamento', 'Processo'];
 const listLabel = (k: ListKey): string => translate('pt-BR', `list.${k}`);
+/** Nome usado nas planilhas antes de o texto seguir a LGPD. */
+const OLD_LABELS: Record<string, ListKey> = { 'dados sensiveis': 'sensitiveData' };
 const markerLabel = (m: Marker): string => translate('pt-BR', `marker.${m}`);
 
 @Injectable()
@@ -133,7 +135,7 @@ export class CatalogService {
     let unchanged = 0;
     rows.forEach((row, n) => {
       const line = n + 2, v = rowReader(head, row), bad = (code: string, field: string) => { errors.push({ line, code, field }); };
-      const key = LIST_KEYS.find((k) => fold(listLabel(k)) === fold(v('Lista')) || k === v('Lista'));
+      const key = LIST_KEYS.find((k) => fold(listLabel(k)) === fold(v('Lista')) || k === v('Lista')) ?? OLD_LABELS[fold(v('Lista'))];
       if (!key) return bad(v('Lista') ? 'LIST_UNKNOWN' : 'REQUIRED', 'Lista');
       const name = v('Nome'), id = `${key}|${fold(name)}`;
       if (!name) return bad('REQUIRED', 'Nome');

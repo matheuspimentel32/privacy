@@ -44,7 +44,7 @@ export function renderPdf(r: PdfReport): Promise<Buffer> {
     const pages = doc.bufferedPageRange();
     for (let i = 0; i < pages.count; i++) {
       doc.switchToPage(i); doc.page.margins.bottom = 0;
-      doc.font('Helvetica').fontSize(8).fillColor(INK).text(`CSD Privacy   RESTRITO   Emitido em ${formatDay(today())}   Página ${i + 1} de ${pages.count}`, left, doc.page.height - 30, { width, align: 'right', lineBreak: false });
+      doc.font('Helvetica').fontSize(8).fillColor(INK).text(`CSD Privacy   Emitido em ${formatDay(today())}   Página ${i + 1} de ${pages.count}`, left, doc.page.height - 30, { width, align: 'right', lineBreak: false });
     }
     doc.end();
   });

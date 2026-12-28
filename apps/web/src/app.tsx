@@ -44,7 +44,7 @@ function Shell() {
   useEffect(() => { refreshCounters(); main.current?.focus(); window.scrollTo(0, 0); }, [loc.pathname, refreshCounters]);
   const exit = async () => { clearDrafts(); const r = await api.post<{ redirect: string }>('/auth/logout').catch(() => ({ redirect: '/entrar' })); location.assign(r.redirect); };
   // O rótulo de classificação não aparece no Inventário, por decisão registrada na especificação (seção 18).
-  const label = !loc.pathname.startsWith('/inventario'), toggle = () => { localStorage.setItem('csd.menu', slim ? 'wide' : 'slim'); setSlim(!slim); };
+  const toggle = () => { localStorage.setItem('csd.menu', slim ? 'wide' : 'slim'); setSlim(!slim); };
   return (
     <div className="min-h-screen lg:flex">
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-white focus:p-3">{t('ui.skip')}</a>
@@ -63,7 +63,6 @@ function Shell() {
         <header className="flex min-h-16 flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2 sm:px-5">
           <button type="button" aria-label={t('ui.openMenu')} aria-expanded={open} onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded-md hover:bg-canvas lg:hidden"><Menu aria-hidden /></button>
           {me.environment !== 'PRD' && <span className="rounded-md bg-amber-soft px-2 py-1 text-sm font-bold text-amber">{me.environment}</span>}
-          {label && <span className="text-sm font-bold text-muted">{t('ui.classification')}</span>}
           <div className="ml-auto flex flex-wrap items-center gap-1"><LanguageSelect />
             <Link to="/avisos" aria-label={t('ui.notices', { n: counters.notices })} className="relative grid size-11 place-items-center rounded-md text-navy hover:bg-canvas"><Bell aria-hidden className="size-5" />{counters.notices > 0 && <span aria-hidden className="absolute right-0.5 top-0.5 min-w-5 rounded-full bg-red px-1 text-center text-xs font-bold text-white">{counters.notices > 99 ? '99+' : counters.notices}</span>}</Link>
             <Link to="/meu-acesso" className="flex min-h-11 max-w-56 items-center gap-2 rounded-md px-2 text-navy no-underline hover:bg-canvas"><UserRound aria-hidden className="size-5 shrink-0" /><span className="hidden truncate sm:inline">{me.name}</span><span className="sr-only">{t('access.title')}</span></Link>

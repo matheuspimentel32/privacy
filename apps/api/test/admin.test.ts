@@ -38,6 +38,10 @@ describe('listas', () => {
     await h.c.optionItem.create({ data: { listKey: 'systems', name: 'Novo', nameKey: 'novo', status: 'SUGGESTED' } }); const n = (await admin.get('/admin/suggestions')).body.map((x: { id: number }) => x.id);
     expect((await admin.post('/admin/suggestions/approve', { ids: n })).body.approved).toBe(1); expect((await cgdp.get('/inventory/form')).text).toContain('Novo');
   });
+  it('a lista de dados pessoais sensíveis aceita também o nome usado antes nas planilhas', async () => {
+    const f = toCsv([['Lista', 'Nome'], ['Dados sensíveis', 'Nome anterior'], ['Dados pessoais sensíveis', 'Nome da lei'], ['Lista inventada', 'X']]), p = (await admin.csv('/admin/lists/import/preview', f)).body;
+    expect(p).toMatchObject({ created: 2, errors: [{ line: 4, code: 'LIST_UNKNOWN' }] });
+  });
   it('importa listas por CSV, com prévia e erros por linha', async () => {
     const f = toCsv([['Lista', 'Nome', 'Explicação', 'Ativo', 'Dados comuns', 'Dados sensíveis', 'Marcador'], ['Localização', 'Brasil', 'País', '', '', '', 'Brasil'], ['Bases legais', 'Sem alcance', '', '', '', '', ''], ['Bases legais', 'Com alcance', '', 'Sim', 'Sim', 'Não', ''], ['Inexistente', 'X', '', '', '', '', '']]);
     const p = await admin.csv('/admin/lists/import/preview', f); expect(p.body).toMatchObject({ created: 2 }); expect(p.body.errors.map((e: { code: string }) => e.code)).toEqual(['BASIS_SCOPE', 'LIST_UNKNOWN']);

@@ -34,6 +34,7 @@
 - Alcance por departamento: `Scope = 'all' | number[]`. Sem acesso, 404 igual ao de registro inexistente.
 - Edição concorrente: coluna `version` e `mustChange`. Cadastro: `Idempotency-Key`.
 - Textos em `packages/shared/src/i18n`, em pares `[português, inglês]`. Texto fixo na tela faz o teste falhar.
+- Termo definido na LGPD: usar o texto da lei, em `i18n/lgpd.ts` (ADR 0015). O teste compara com a redação vigente.
 - CSP sem estilo nem script embutido. Sem `dangerouslySetInnerHTML`.
 
 ## Regras que não podem ser quebradas

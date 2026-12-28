@@ -58,4 +58,10 @@ describe('conta root', () => {
     expect((await request(h.http).get('/api/auth/options')).body).toMatchObject({ sso: true, root: false });
     expect((await request(h.http).get('/api/auth/me').set('Cookie', cookie)).status).toBe(401);
   });
+  it('com SSO ativo, volta somente pelo parâmetro do servidor', async () => {
+    buckets.clear(); const before = (await login(strong)).body.code; expect(before).toBe('LOGIN_INVALID');
+    Object.assign(h.env, { BREAKGLASS_ENABLED: true });
+    try { buckets.clear(); expect((await request(h.http).get('/api/auth/options')).body).toMatchObject({ sso: true, root: true }); expect((await login(strong)).body.code).toBe('CODE_REQUIRED'); } finally { Object.assign(h.env, { BREAKGLASS_ENABLED: false }); }
+    expect((await request(h.http).get('/api/auth/options')).body).toMatchObject({ sso: true, root: false });
+  });
 });
