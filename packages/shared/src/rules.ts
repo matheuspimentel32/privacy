@@ -1,7 +1,7 @@
 import { FIELDS, STEP_COUNT, type ActivityDisplayStatus, type ActivityStatus, type FieldModule } from './constants.js';
 import { addDays, daysBetween } from './dates.js';
 import { isPosition, residualAllowed } from './risk.js';
-import type { ActivityInput, CustomValues, DpiaInput } from './schemas.js';
+import type { ActivityInput, CustomValues, DpiaInput, Parameters } from './schemas.js';
 
 export interface FieldSetting { visible: boolean; required: boolean; label: string | null; help: string | null }
 export interface CustomFieldDef { id: number; module: FieldModule; step: number; name: string; type: 'TEXT' | 'SINGLE' | 'MULTI'; required: boolean; active: boolean }
@@ -62,6 +62,16 @@ export function dpiaMissing(d: DpiaInput, cfg: FormConfig, todayDay: string): Mi
   return [...out, ...customMissing(cfg, d.custom)].filter((m) => m.step < STEP_COUNT.dpia);
 }
 
-export function activityDisplayStatus(status: ActivityStatus, reviewedDay: string | null, todayDay: string, validityDays: number): ActivityDisplayStatus {
-  return status === 'REVIEWED' && reviewedDay && daysBetween(todayDay, addDays(reviewedDay, validityDays)) < 0 ? 'EXPIRED' : status;
+export type ReviewCycle = Pick<Parameters['deadlines'], 'reviewValidityDays' | 'reviewCycleStart'>;
+/**
+ * Último dia de validade de uma revisão. Sem data de ciclo, conta os dias a partir da própria revisão.
+ * Com data de ciclo, todas vencem na véspera do ciclo seguinte, que se repete a cada `reviewValidityDays`.
+ */
+export function reviewValidUntil(reviewedDay: string, c: ReviewCycle): string {
+  if (!c.reviewCycleStart) return addDays(reviewedDay, c.reviewValidityDays);
+  const next = Math.floor(daysBetween(c.reviewCycleStart, reviewedDay) / c.reviewValidityDays) + 1;
+  return addDays(c.reviewCycleStart, next * c.reviewValidityDays - 1);
+}
+export function activityDisplayStatus(status: ActivityStatus, reviewedDay: string | null, todayDay: string, cycle: ReviewCycle): ActivityDisplayStatus {
+  return status === 'REVIEWED' && reviewedDay && todayDay > reviewValidUntil(reviewedDay, cycle) ? 'EXPIRED' : status;
 }

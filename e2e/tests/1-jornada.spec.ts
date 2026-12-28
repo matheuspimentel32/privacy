@@ -44,7 +44,7 @@ test('colaborador cadastra atividade nas cinco etapas e não a revisa', async ({
   await page.getByRole('button', { name: 'Salvar atividade' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'CONTROLE FICTÍCIO' })).toBeVisible();
   await expect(page.getByText('Pendente de revisão').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Confirmar revisão' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Marcar como revisada' })).toHaveCount(0);
   await expect(page.getByText('[RESTRITO | RESTRICTED]')).toHaveCount(0);
 });
 
@@ -68,7 +68,7 @@ test('outro departamento não vê a atividade; o CGDP revisa', async ({ browser 
   const c = await (await browser.newContext()).newPage(); await login(c, 'cgdp', '/inventario');
   await c.getByRole('button', { name: /Departamento A/ }).click(); await c.getByRole('button', { name: /PROCESSO FICTÍCIO/ }).click(); await c.getByRole('link', { name: 'CONTROLE FICTÍCIO' }).click();
   await expect(c.getByRole('button', { name: 'Devolver para ajuste' })).toBeDisabled();
-  await c.getByRole('button', { name: 'Confirmar revisão' }).click(); await expect(c.getByText('Revisado pelo CGDP')).toBeVisible();
+  await c.getByRole('button', { name: 'Marcar como revisada' }).click(); await expect(c.getByText('Revisado pelo CGDP')).toBeVisible();
 });
 
 test('exportação em CSV e PDF pelo armazenamento real', async ({ page }) => {

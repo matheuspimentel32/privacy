@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { activityDisplayStatus, containsHolderData, CsvError, DEFAULT_MATRIX, dictionaries, FIELDS, hasPlaceholder, isDay, levelOf, LIST_KEYS, MODULES, neutralize, parseCsv, residualAllowed, restore, textOn, toCsv, translate, today, addDays } from '../src/index.js';
+import { activityDisplayStatus, containsHolderData, CsvError, DEFAULT_MATRIX, dictionaries, FIELDS, hasPlaceholder, isDay, levelOf, LIST_KEYS, MODULES, neutralize, parseCsv, residualAllowed, restore, textOn, toCsv, translate, today, addDays, daysBetween, reviewValidUntil } from '../src/index.js';
 
 describe('matriz 5x5', () => {
   it('segue as faixas da especificação nas 25 posições', () => {
@@ -28,7 +28,16 @@ describe('CSV', () => {
 describe('datas', () => {
   it('usa o dia de São Paulo', () => { expect(today(new Date('2026-12-28T02:30:00Z'))).toBe('2026-12-27'); expect(addDays('2026-12-20', 15)).toBe('2027-01-04'); });
   it('recusa dia inexistente', () => { expect(isDay('2026-02-30')).toBe(false); expect(isDay('2028-02-29')).toBe(true); });
-  it('vence só depois do último dia', () => { expect(activityDisplayStatus('REVIEWED', '2025-01-01', '2026-01-01', 365)).toBe('REVIEWED'); expect(activityDisplayStatus('REVIEWED', '2025-01-01', '2026-01-02', 365)).toBe('EXPIRED'); });
+  const rolling = { reviewValidityDays: 365, reviewCycleStart: '' }, fixed = { reviewValidityDays: 365, reviewCycleStart: '2027-09-04' };
+  it('sem data de ciclo, vence só depois do último dia', () => { expect(activityDisplayStatus('REVIEWED', '2025-01-01', '2026-01-01', rolling)).toBe('REVIEWED'); expect(activityDisplayStatus('REVIEWED', '2025-01-01', '2026-01-02', rolling)).toBe('EXPIRED'); });
+  it('com data de ciclo, a revisão feita 250 dias antes vence na véspera do ciclo', () => {
+    expect(daysBetween('2026-12-28', '2027-09-04')).toBe(250); expect(reviewValidUntil('2026-12-28', fixed)).toBe('2027-09-03');
+    expect(activityDisplayStatus('REVIEWED', '2026-12-28', '2027-09-03', fixed)).toBe('REVIEWED'); expect(activityDisplayStatus('REVIEWED', '2026-12-28', '2027-09-04', fixed)).toBe('EXPIRED');
+  });
+  it('a revisão feita no ciclo novo vale até o ciclo seguinte, e nunca mais do que o intervalo', () => {
+    expect(reviewValidUntil('2027-09-04', fixed)).toBe('2028-09-02'); expect(reviewValidUntil('2027-09-03', fixed)).toBe('2027-09-03'); expect(reviewValidUntil('2029-01-10', fixed)).toBe('2029-09-02');
+    for (let i = 0; i < 1500; i += 7) { const d = addDays('2025-01-01', i), left = daysBetween(d, reviewValidUntil(d, fixed)); expect(left).toBeGreaterThanOrEqual(0); expect(left).toBeLessThan(365); }
+  });
 });
 describe('dicionários', () => {
   const pt = dictionaries['pt-BR'], en = dictionaries['en-US'], vars = (s: string) => [...s.matchAll(/\{(\w+)/g)].map((m) => m[1]).sort();

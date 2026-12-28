@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { FIELD_MODULES, type FieldModule, type MessageKey, type RiskMatrix, STEP_COUNT, textOn } from '@csd/shared';
+import { addDays, daysBetween, FIELD_MODULES, type FieldModule, isDay, type MessageKey, type Parameters, reviewValidUntil, type RiskMatrix, STEP_COUNT, textOn, today } from '@csd/shared';
 import { api } from '../../lib/api.js';
 import { useDraft, useLoad } from '../../lib/hooks.js';
 import { useI18n } from '../../lib/i18n.js';
@@ -22,9 +22,18 @@ export function SettingsPage() {
       {tab === 'requests' && <ParamForm name="requests" title={t('settings.requests')}>{(v, put, issues, disabled) => <>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2"><Field label={t('settings.dueDays')} hint={t('settings.dueDaysHint')} error={issueOf(t, issues, 'dueDays')}>{(p) => <NumberInput {...p} disabled={disabled} min={1} limit={365} value={v.dueDays} onChange={(dueDays) => put({ dueDays })} />}</Field><Field label={t('settings.alertDays')} error={issueOf(t, issues, 'alertDays')}>{(p) => <NumberInput {...p} disabled={disabled} min={0} limit={60} value={v.alertDays} onChange={(alertDays) => put({ alertDays })} />}</Field></div>
         <Check checked={v.requireIdentity} disabled={disabled} onChange={(requireIdentity) => put({ requireIdentity })}>{t('settings.requireIdentity')}</Check><Field label={t('settings.template')} hint={t('settings.templateHint')}>{(p) => <Area {...p} disabled={disabled} value={v.replyTemplate} max={4000} rows={14} onChange={(replyTemplate) => put({ replyTemplate })} />}</Field></>}</ParamForm>}
-      {tab === 'deadlines' && <ParamForm name="deadlines" title={t('settings.deadlines')}>{(v, put, issues, disabled) => <div className="grid grid-cols-1 gap-4 md:grid-cols-3">{([['reviewValidityDays', 1, 3650], ['reviewWarningDays', 0, 365], ['dpiaValidityDays', 1, 3650]] as const).map(([k, min, limit]) => <Field key={k} label={t(`settings.${k}`)} error={issueOf(t, issues, k)}>{(p) => <NumberInput {...p} disabled={disabled} min={min} limit={limit} value={v[k]} onChange={(n) => put({ [k]: n })} />}</Field>)}</div>}</ParamForm>}
+      {tab === 'deadlines' && <ParamForm name="deadlines" title={t('settings.deadlines')}>{(v, put, issues, disabled) => <><div className="grid grid-cols-1 gap-4 md:grid-cols-2">{([['reviewValidityDays', 1, 3650], ['reviewWarningDays', 0, 365], ['dpiaValidityDays', 1, 3650]] as const).map(([k, min, limit]) => <Field key={k} label={t(`settings.${k}`)} error={issueOf(t, issues, k)}>{(p) => <NumberInput {...p} disabled={disabled} min={min} limit={limit} value={v[k]} onChange={(n) => put({ [k]: n })} />}</Field>)}
+        <Field label={t('settings.reviewCycleStart')} hint={t('settings.reviewCycleStartHint')} error={issueOf(t, issues, 'reviewCycleStart')}>{(p) => <Text {...p} disabled={disabled} type="date" value={v.reviewCycleStart} onChange={(reviewCycleStart) => put({ reviewCycleStart })} />}</Field></div><CycleNote v={v} /></>}</ParamForm>}
       {tab === 'officer' && <OfficerTab />}</Page>
   );
+}
+/** Traduz os números em datas, antes de salvar. */
+function CycleNote({ v }: { v: Parameters['deadlines'] }) {
+  const { t, day } = useI18n(), now = today();
+  if (!(v.reviewValidityDays >= 1) || (v.reviewCycleStart && !isDay(v.reviewCycleStart))) return null;
+  if (!v.reviewCycleStart) return <Note>{t('settings.cycleRolling', { day: day(reviewValidUntil(now, v)) })}</Note>;
+  const next = addDays(reviewValidUntil(now, v), 1);
+  return <Note>{t('settings.cycleFixed', { day: day(next), n: daysBetween(now, next) })}</Note>;
 }
 function OfficerTab() {
   const { t } = useI18n(), users = useLoad<{ items: { id: number; name: string | null; active: boolean }[] }>('/admin/users?size=100');

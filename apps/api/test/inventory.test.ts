@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { toCsv } from '@csd/shared';
+import { addDays, toCsv, today } from '@csd/shared';
 import { COLUMNS } from '../src/inventory/csv.js';
 import { type Client, createHarness, dep, type Harness, kit } from './harness.js';
 
@@ -85,6 +85,17 @@ describe('revisão do CGDP', () => {
     const id = await create(cgdp, A); await dpo.post(`/inventory/activities/${id}/review`, { action: 'confirm', version: 0 });
     await h.c.activity.update({ where: { id }, data: { reviewedAt: new Date(Date.now() - 366 * 86_400_000) } });
     expect((await dpo.get(`/inventory/activities/${id}`)).body.displayStatus).toBe('EXPIRED');
+  });
+  it('o início do próximo ciclo, definido na Administração, muda o vencimento e o aviso', async () => {
+    const id = await create(cgdp, A), adm = await h.login('admin', { reauth: true }), get = async () => (await dpo.get(`/inventory/activities/${id}`)).body, due = async () => (await dpo.get('/notifications')).body.filter((n: { key: string }) => n.key.startsWith(`reviewDue:${id}:`)).length;
+    const set = async (reviewCycleStart: string) => { const { version, value } = (await adm.get('/admin/parameters/deadlines')).body; return (await adm.put('/admin/parameters/deadlines', { version, value: { ...value, reviewCycleStart } })).status; };
+    await dpo.post(`/inventory/activities/${id}/review`, { action: 'confirm', version: 0 }); expect(await get()).toMatchObject({ validUntil: addDays(today(), 365), expiresInDays: 365, expiring: false });
+    expect(await set(addDays(today(), 250))).toBe(204); expect(await get()).toMatchObject({ displayStatus: 'REVIEWED', validUntil: addDays(today(), 249), expiring: false }); expect(await due()).toBe(0);
+    expect(await set(addDays(today(), 20))).toBe(204); expect(await get()).toMatchObject({ displayStatus: 'REVIEWED', expiresInDays: 19, expiring: true }); expect(await due()).toBe(1);
+    // O ciclo começou hoje: a revisão de ontem venceu, e a atividade pode ser marcada de novo.
+    await h.c.activity.update({ where: { id }, data: { reviewedAt: new Date(Date.now() - 86_400_000) } }); expect(await set(today())).toBe(204); expect(await get()).toMatchObject({ displayStatus: 'EXPIRED', can: { review: true } });
+    expect((await dpo.post(`/inventory/activities/${id}/review`, { action: 'confirm', version: (await get()).version })).status).toBe(200); expect(await get()).toMatchObject({ displayStatus: 'REVIEWED', validUntil: addDays(today(), 364) });
+    expect(await set('2027-02-30')).toBe(422); expect(await set('')).toBe(204);
   });
 });
 
