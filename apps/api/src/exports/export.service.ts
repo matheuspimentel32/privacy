@@ -42,7 +42,11 @@ export class ExportService {
       await this.db.client.exportFile.updateMany({ where: { id }, data: { status: 'READY', objectKey: key, size: r.body.length } });
     } catch (e) {
       logger.error({ err: errorInfo(e), kind }, 'falha na exportação');
-      await this.db.client.exportFile.updateMany({ where: { id }, data: { status: 'FAILED' } });
+      await this.db.tx(async (tx, log) => {
+        const f = await tx.exportFile.findUnique({ where: { id } });
+        await tx.exportFile.updateMany({ where: { id }, data: { status: 'FAILED' } });
+        log({ module: 'system', action: 'export_failed', entityType: 'export_file', entityId: id, result: 'error', reason: errorInfo(e).type, after: { kind }, severity: 6, ...(f?.userId ? { actorUserId: f.userId, actorType: 'user' as const } : {}) });
+      });
     }
   }
   private async mine(id: string) {
@@ -54,7 +58,10 @@ export class ExportService {
   async download(id: string) {
     const f = await this.mine(id);
     if (f.status !== 'READY' || !f.objectKey) throw notFound();
-    return { name: f.fileName, mime: f.mime, body: await this.storage.get(f.objectKey) };
+    const body = await this.storage.get(f.objectKey);
+    // Quem pediu já está na trilha. Aqui fica registrado que o arquivo saiu do sistema.
+    await this.db.log({ module: 'system', action: 'export_downloaded', entityType: 'export_file', entityId: id, after: { fileName: f.fileName, size: f.size }, severity: 5 });
+    return { name: f.fileName, mime: f.mime, body };
   }
   async purge(): Promise<void> {
     for (const f of await this.db.client.exportFile.findMany({ where: { expiresAt: { lt: new Date() } }, take: 500 })) {

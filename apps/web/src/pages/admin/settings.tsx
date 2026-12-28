@@ -29,7 +29,7 @@ export function SettingsPage() {
 function OfficerTab() {
   const { t } = useI18n(), users = useLoad<{ items: { id: number; name: string | null; active: boolean }[] }>('/admin/users?size=100');
   return (
-    <ParamForm name="officer" title={t('settings.officer')}>{(v, put, issues, disabled) => <>
+    <ParamForm name="officer" title={t('settings.officer')}>{(v, put, issues, disabled) => <>{users.error && <ErrorNote error={users.error} />}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2"><Field label={t('settings.officerName')}>{(p) => <Text {...p} disabled={disabled} value={v.name} max={100} onChange={(name) => put({ name })} />}</Field><Field label={t('settings.officerEmail')} error={issueOf(t, issues, 'email')}>{(p) => <Text {...p} disabled={disabled} type="email" value={v.email} max={120} onChange={(email) => put({ email })} />}</Field></div>
       <h3>{t('settings.substitute')}</h3><p className="text-muted">{t('settings.substituteText')}</p>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2"><Field label={t('settings.substituteUser')} hint={t('settings.substituteUserHint')} error={issueOf(t, issues, 'substituteUserId')}>{(p) => <Select {...p} disabled={disabled} value={v.substituteUserId ? String(v.substituteUserId) : ''} empty={t('settings.noSubstitute')} onChange={(id) => put({ substituteUserId: id ? Number(id) : null })} options={(users.data?.items ?? []).filter((u) => u.active || u.id === v.substituteUserId).map((u) => ({ value: String(u.id), label: u.name ?? `#${u.id}` }))} />}</Field><Field label={t('settings.substituteName')}>{(p) => <Text {...p} disabled={disabled} value={v.substituteName} max={100} onChange={(substituteName) => put({ substituteName })} />}</Field>

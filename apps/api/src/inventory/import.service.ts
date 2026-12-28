@@ -132,7 +132,7 @@ export class ImportService {
         const processId = p.processId ?? (await this.inventory.process(tx, log, p.input));
         await this.inventory.write(tx, log, p.current, processId, p.input, 'IMPORTED');
       }
-      log({ module: 'inventory', action: 'inventory_imported', after: { created: preview.created, updated: preview.updated, unchanged: preview.unchanged, errors: preview.errors.length }, severity: 5 });
+      log({ module: 'inventory', action: 'inventory_imported', after: { file: sha256(raw as Buffer), created: preview.created, updated: preview.updated, unchanged: preview.unchanged, errors: preview.errors.length }, severity: 5 });
       return { imported: plans.length };
     }, 180_000);
   }

@@ -101,7 +101,7 @@ export const LOOKUP: Record<LookupDimension, { summaries: ActivityOptionField[];
   sharing: { summaries: ['personalData', 'sensitiveData'], columns: ['personalData', 'sensitiveData', 'legalBases'] },
 };
 
-export const NOTIFICATION_TYPES = ['requestDue', 'dpiaPending', 'returned', 'reviewDue', 'certificateDue', 'rootUsed', 'auditChain'] as const;
+export const NOTIFICATION_TYPES = ['requestDue', 'dpiaPending', 'returned', 'reviewDue', 'certificateDue', 'rootUsed', 'auditChain', 'securityAlert'] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export const PAGE_SIZE = 10;

@@ -7,6 +7,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { AuditService } from './admin/audit.service.js';
+import { BrandService } from './admin/brand.service.js';
 import { BackupService } from './admin/backup.service.js';
 import { CatalogService } from './admin/catalog.service.js';
 import { OptionsService } from './admin/options.service.js';
@@ -21,7 +22,8 @@ import { CryptoService } from './core/crypto.js';
 import { Db } from './core/db.js';
 import { ENV, type Env } from './core/env.js';
 import { contextMiddleware, ErrorFilter } from './core/http.js';
-import { logger } from './core/logger.js';
+import { Refusals } from './core/refusals.js';
+import { errorInfo, logger } from './core/logger.js';
 import { Params } from './core/params.js';
 import { DashboardService } from './dashboard/dashboard.service.js';
 import { DpiaService } from './dpia/dpia.service.js';
@@ -41,8 +43,8 @@ export class AppModule {
   static with(env: Env): DynamicModule {
     return {
       module: AppModule, controllers: CONTROLLERS,
-      providers: [{ provide: ENV, useValue: env }, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_FILTER, useClass: ErrorFilter }, Db, CryptoService, Params, SessionService, SamlService, RootService, OptionsService, CatalogService, SecurityService,
-        BackupService, AuditService, InventoryReader, InventoryService, ImportService, LookupService, DpiaService, RequestsService, DashboardService, Storage, ExportService, Reports, JobsService],
+      providers: [{ provide: ENV, useValue: env }, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_FILTER, useClass: ErrorFilter }, Db, Refusals, CryptoService, Params, SessionService, SamlService, RootService, OptionsService, CatalogService, SecurityService,
+        BackupService, BrandService, AuditService, InventoryReader, InventoryService, ImportService, LookupService, DpiaService, RequestsService, DashboardService, Storage, ExportService, Reports, JobsService],
     };
   }
 }
@@ -61,6 +63,7 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
   app.use('/api', (_: Request, res: Response, next: NextFunction) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   app.use('/api/auth/saml/acs', express.urlencoded({ extended: false, limit: '600kb', parameterLimit: 10 }));
   app.use('/api/admin/backup', express.raw({ type: 'application/octet-stream', limit: '50mb' }));
+  app.use('/api/admin/brand', express.raw({ type: 'image/png', limit: '512kb' }));
   app.use('/api', express.raw({ type: 'text/csv', limit: '2100kb' }));
   app.use('/api', express.json({ limit: '1mb', strict: true }));
   app.setGlobalPrefix('api');
@@ -70,7 +73,7 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
     if (!existsSync(index)) throw new Error('WEB_DIST sem index.html');
     app.use(express.static(dist, { index: false, maxAge: '1h', dotfiles: 'ignore' }));
     app.use((req: Request, res: Response, next: NextFunction) => {
-      if (req.method !== 'GET' || req.path.startsWith('/api')) { next(); return; }
+      if (!['GET', 'HEAD'].includes(req.method) || req.path.startsWith('/api')) { next(); return; }
       res.setHeader('Cache-Control', 'no-store'); res.sendFile(index);
     });
   }
@@ -81,6 +84,13 @@ export async function start(env: Env): Promise<NestExpressApplication> {
   await app.listen(env.PORT);
   const server = app.getHttpServer() as import('node:http').Server;
   server.requestTimeout = 200_000; server.headersTimeout = 20_000;
+  // Última barreira: erro fora de qualquer requisição derruba o processo de forma registrada, e o orquestrador sobe outro.
+  const crash = (e: unknown): void => {
+    logger.fatal({ err: errorInfo(e) }, 'erro sem tratamento');
+    const end = setTimeout(() => process.exit(1), 3_000);
+    void app.get(Db).log({ module: 'system', action: 'system_crashed', actorType: 'system', result: 'error', reason: errorInfo(e).type, severity: 9 }).catch(() => undefined).finally(() => { clearTimeout(end); process.exit(1); });
+  };
+  process.on('uncaughtException', crash); process.on('unhandledRejection', crash);
   logger.info({ port: env.PORT, environment: env.APP_ENV }, 'sistema iniciado');
   return app;
 }

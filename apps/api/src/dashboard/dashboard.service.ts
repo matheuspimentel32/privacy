@@ -10,6 +10,8 @@ import { protocol, RequestsService } from '../requests/requests.service.js';
 
 export interface Notice { key: string; type: NotificationType; variant: string; path: string; params: Record<string, string | number>; read: boolean }
 const CERT_DAYS = 30;
+/** Recusas que, repetidas, indicam tentativa de invasão. */
+const ALERTS: Record<'signin' | 'access', string[]> = { signin: ['login_failure', 'root_login', 'reauth'], access: ['access_denied', 'csrf_failure', 'record_unavailable'] };
 
 @Injectable()
 export class DashboardService {
@@ -59,8 +61,20 @@ export class DashboardService {
         add(e.action === 'root_login' ? 'rootUsed' : 'auditChain', String(e.id), '', access.levels.audit ? '/administracao/trilha' : '/administracao', { at: e.timestampUtc.toISOString() });
       }
     }
+    if (access.levels.audit) for (const a of await this.repeated()) add('securityAlert', a.kind, a.stamp, a.path, a.params, a.kind);
     const read = userId ? new Set((await c.notification.findMany({ where: { userId, key: { in: out.map((n) => n.key) } } })).map((n) => n.key)) : new Set<string>();
     return out.map((n) => ({ ...n, read: read.has(n.key) })).sort((a, b) => Number(a.read) - Number(b.read));
+  }
+  /** Tentativas repetidas da mesma origem. O aviso volta a aparecer quando a quantidade dobra. */
+  private async repeated() {
+    const { alertAttempts, alertHours } = await this.params.get('audit'), out: { kind: 'signin' | 'access'; stamp: string; path: string; params: Notice['params'] }[] = [];
+    const rows = await this.db.client.auditEvent.groupBy({ by: ['action', 'ip', 'actorUserId'], _count: { _all: true }, where: { timestampUtc: { gt: new Date(Date.now() - alertHours * 3_600_000) }, result: 'denied', action: { in: Object.values(ALERTS).flat() } } });
+    for (const kind of ['signin', 'access'] as const) {
+      const by = new Map<string, number>(); for (const r of rows) if (ALERTS[kind].includes(r.action)) { const k = `${r.ip ?? ''}|${kind === 'signin' ? '' : (r.actorUserId ?? '')}`; by.set(k, (by.get(k) ?? 0) + r._count._all); }
+      const max = Math.max(0, ...by.values()); if (max < alertAttempts) continue;
+      out.push({ kind, stamp: `${today()}:${Math.floor(Math.log2(max / alertAttempts))}`, path: `/administracao/trilha?result=denied${kind === 'signin' ? '&module=auth' : ''}`, params: { count: max, hours: alertHours } });
+    }
+    return out;
   }
   async markRead(keys: string[]): Promise<void> {
     const { userId } = actor(); if (!userId) return;

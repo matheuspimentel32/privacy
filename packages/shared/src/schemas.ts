@@ -11,7 +11,9 @@ const MULTI = /^[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]*$/;
 export const line = (max: number) => z.string().trim().max(max).regex(LINE);
 export const text = (max: number) => z.string().trim().max(max).regex(MULTI);
 export const id = z.number().int().positive().max(2_147_483_647);
-export const idParam = z.coerce.number().int().positive().max(2_147_483_647);
+/** Número recebido no endereço: só algarismos. Notação científica, sinal, espaço e hexadecimal são recusados. */
+const digits = <T extends z.ZodType<number, number>>(n: T) => z.union([z.number(), z.string().regex(/^\d{1,10}$/).transform(Number)]).pipe(n);
+export const idParam = digits(z.number().int().positive().max(2_147_483_647));
 export const day = z.string().refine(isDay);
 export const version = z.number().int().nonnegative();
 export const guid = z.string().trim().toLowerCase().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
@@ -65,12 +67,12 @@ export const interactionInput = z.strictObject({
 });
 export const versionOnly = z.strictObject({ version });
 
-export const paging = { page: z.coerce.number().int().min(1).max(10_000).default(1), size: z.coerce.number().int().min(1).max(100).default(10) };
+export const paging = { page: digits(z.number().int().min(1).max(10_000)).default(1), size: digits(z.number().int().min(1).max(100)).default(10) };
 const q = line(120).default('');
 export const inventoryQuery = z.strictObject({ q, status: z.enum(['pending', ...ACTIVITY_STATUS, 'EXPIRED']).optional() });
 export const lookupQuery = z.strictObject({ dimension: z.enum(LOOKUP_DIMENSIONS), itemId: idParam.optional(), ...paging });
 export const DPIA_SORT = ['startDate', 'name', 'nature', 'inherent', 'residual', 'status', 'assessedAt'] as const;
-const levelQ = z.coerce.number().int().min(1).max(5).optional();
+const levelQ = digits(z.number().int().min(1).max(5)).optional();
 export const dpiaQuery = z.strictObject({
   q, process: line(80).default(''), inherent: levelQ, residual: levelQ, highResidual: z.enum(['1']).optional(), status: z.enum(DPIA_STATUS).optional(),
   nature: z.enum(['sensitive', 'personal']).optional(), sort: z.enum(DPIA_SORT).default('startDate'), dir: z.enum(['asc', 'desc']).default('desc'), ...paging,
@@ -124,7 +126,7 @@ export const PARAMETERS = {
     reauthMinutes: z.number().int().min(1).max(60), maxExportsPerUser: z.number().int().min(1).max(20), exportExpiryMinutes: z.number().int().min(5).max(1440),
     requestsPerMinute: z.number().int().min(60).max(6000),
   }),
-  audit: z.strictObject({ retentionYears: z.number().int().min(1).max(30), siemEnabled: z.literal(false) }),
+  audit: z.strictObject({ retentionYears: z.number().int().min(1).max(30), alertAttempts: z.number().int().min(3).max(20), alertHours: z.number().int().min(1).max(168), siemEnabled: z.literal(false) }),
   notifications: z.strictObject({ requestDue: z.boolean(), dpiaPending: z.boolean(), returned: z.boolean(), reviewDue: z.boolean(), certificateDue: z.boolean() }),
 } as const;
 export type ParameterKey = keyof typeof PARAMETERS;
@@ -148,7 +150,7 @@ export const DEFAULT_PARAMETERS: Parameters = {
   deadlines: { reviewValidityDays: 365, reviewWarningDays: 30, dpiaValidityDays: 365 },
   officer: { name: '', email: '', substituteName: '', substituteEmail: '', substituteUserId: null, absenceStart: '', absenceEnd: '' },
   security: { idleMinutes: 30, absoluteMinutes: 480, revalidateMinutes: 30, reauthMinutes: 5, maxExportsPerUser: 2, exportExpiryMinutes: 15, requestsPerMinute: 600 },
-  audit: { retentionYears: 5, siemEnabled: false },
+  audit: { retentionYears: 5, alertAttempts: 5, alertHours: 24, siemEnabled: false },
   notifications: { requestDue: true, dpiaPending: true, returned: true, reviewDue: true, certificateDue: true },
 };
 export const parameterUpdate = z.strictObject({ value: z.unknown(), version });

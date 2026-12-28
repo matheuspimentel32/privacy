@@ -16,6 +16,9 @@ export function canonical(v: unknown): string {
   return `{${Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => `${JSON.stringify(k)}:${canonical(x)}`).join(',')}}`;
 }
 
+/** Valor cifrado que não abre: chave errada ou conteúdo alterado. O nome vai para a trilha. */
+export class DecryptError extends Error { override readonly name = 'DecryptError'; }
+
 @Injectable()
 export class CryptoService {
   private readonly keys: { id: string; key: Buffer }[];
@@ -34,11 +37,13 @@ export class CryptoService {
   decrypt(value: string, use: string): string {
     const [id, iv, tag, data] = value.split('.');
     const k = this.keys.find((x) => x.id === id);
-    if (!k || !iv || !tag || data === undefined) throw new Error('valor cifrado inválido');
+    if (!k || !iv || !tag || data === undefined) throw new DecryptError('valor cifrado inválido');
     const d = createDecipheriv('aes-256-gcm', this.derive(k.key, use), Buffer.from(iv, 'base64'), { authTagLength: 16 });
-    d.setAAD(Buffer.from(use)); d.setAuthTag(Buffer.from(tag, 'base64'));
-    return Buffer.concat([d.update(Buffer.from(data, 'base64')), d.final()]).toString('utf8');
+    d.setAAD(Buffer.from(use));
+    try { d.setAuthTag(Buffer.from(tag, 'base64')); return Buffer.concat([d.update(Buffer.from(data, 'base64')), d.final()]).toString('utf8'); } catch { throw new DecryptError('valor cifrado inválido'); }
   }
+  /** Identificador da chave em uso. Não é segredo. */
+  get keyId(): string { return this.keys[0]!.id; }
   sign(content: string): { keyId: string; hmac: string } {
     const k = this.keys[0]!;
     return { keyId: k.id, hmac: createHmac('sha256', this.derive(k.key, 'backup-hmac')).update(content).digest('hex') };

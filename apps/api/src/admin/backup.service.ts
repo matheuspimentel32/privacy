@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DEFAULT_MATRIX, DEFAULT_PARAMETERS, fold, PARAMETERS, type ParameterKey } from '@csd/shared';
 import { diff } from '../core/audit.js';
 import { actor } from '../core/context.js';
-import { canonical, CryptoService } from '../core/crypto.js';
+import { canonical, CryptoService, sha256 } from '../core/crypto.js';
 import { Db, LOCKS, lock, type Prisma, type Tx } from '../core/db.js';
 import { invalid, refuse } from '../core/errors.js';
 import { currentMatrix } from '../dpia/dpia.service.js';
@@ -51,6 +51,7 @@ export class BackupService {
     for (const t of Object.keys(b.data) as Table[]) if (t !== 'optionList') changes.push({ table: t, current: await table(this.db.client, t).count(), file: b.data[t]!.length });
     const deps = new Set((b.data.department ?? []).map((d) => `${String(d.id)}|${String(d.nameKey)}`));
     const lost = b.kind === 'full' ? (await this.db.client.groupDepartment.findMany({ include: { department: true } })).filter((g) => !deps.has(`${g.departmentId}|${g.department.nameKey}`)).map((g) => g.name) : [];
+    await this.db.log({ module: 'admin', action: 'backup_checked', after: { kind: b.kind, createdAt: b.createdAt, file: sha256(raw as Buffer) }, severity: 5 });
     return { kind: b.kind, createdAt: b.createdAt, changes, groupsLost: lost };
   }
   async restore(raw: unknown, confirmation: string): Promise<{ kind: string }> {
@@ -61,7 +62,7 @@ export class BackupService {
       await lock(tx, LOCKS.options); await lock(tx, LOCKS.matrix);
       const snap = await tx.backupSnapshot.create({ data: { reason: `restore_${b.kind}`, content: (await this.collect('full', tx)) as Prisma.InputJsonValue, createdBy: userId } });
       if (b.kind === 'full') await this.full(tx, b.data); else await this.config(tx, b.data);
-      log({ module: 'admin', action: 'backup_restored', entityType: 'backup_snapshot', entityId: snap.id, after: { kind: b.kind, createdAt: b.createdAt }, severity: 9 });
+      log({ module: 'admin', action: 'backup_restored', entityType: 'backup_snapshot', entityId: snap.id, after: { kind: b.kind, createdAt: b.createdAt, file: sha256(raw as Buffer) }, severity: 9 });
     }, 180_000);
     return { kind: b.kind };
   }

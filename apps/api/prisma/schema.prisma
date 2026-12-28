@@ -500,10 +500,15 @@ model AuditEvent {
   result        String
   reason        String?
   severity      Int
+  /// Nulos nos eventos anteriores à migration 0003.
+  httpStatus    Int?     @map("http_status")
+  appVersion    String?  @map("app_version")
+  host          String?
   prevHash      String   @map("prev_hash")
   hash          String   @unique
 
   @@index([timestampUtc])
+  @@index([action, timestampUtc])
   @@map("audit_event")
 }
 
@@ -550,4 +555,19 @@ model IdempotencyKey {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@map("idempotency_key")
+}
+
+/// Logotipo enviado pela Administração. Uma única linha.
+model BrandLogo {
+  id        Int      @id @default(1)
+  content   Bytes
+  sha256    String
+  width     Int
+  height    Int
+  /// O logotipo pede fundo escuro.
+  dark      Boolean  @default(false)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedBy Int?     @map("updated_by")
+
+  @@map("brand_logo")
 }

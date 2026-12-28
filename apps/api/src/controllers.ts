@@ -7,6 +7,7 @@ import {
 import type { Response } from 'express';
 import { z } from 'zod';
 import { AuditService } from './admin/audit.service.js';
+import { BrandService } from './admin/brand.service.js';
 import { BackupService } from './admin/backup.service.js';
 import { CatalogService, LIST_COLUMNS, ORG_COLUMNS } from './admin/catalog.service.js';
 import { OptionsService } from './admin/options.service.js';
@@ -15,6 +16,7 @@ import { AnySession, CanDo, CanEdit, CanView, Public, Reauth } from './auth/guar
 import { inScope } from './auth/access.js';
 import { samlCookie } from './auth/session.service.js';
 import { actor } from './core/context.js';
+import { sha256 } from './core/crypto.js';
 import { Db } from './core/db.js';
 import { AppError, notFound } from './core/errors.js';
 import { sendFile, zod } from './core/http.js';
@@ -36,14 +38,26 @@ const mime = (f: string) => (f === 'csv' ? CSV_MIME : PDF_MIME);
 const stamp = () => today();
 const template = (res: Response, name: string, head: string[]) => sendFile(res, name, CSV_MIME, toCsv([head]));
 const confirmHeader = z.string().max(40);
+/** Arquivo recebido para conferência: tamanho, código do conteúdo e quantas linhas foram recusadas. */
+const checked = (module: 'admin' | 'inventory', kind: string, raw: unknown) => (p: { errors: unknown[] }) => ({ module, action: 'import_checked', result: p.errors.length ? 'denied' as const : 'success' as const, after: { kind, file: sha256(raw as Buffer), size: (raw as Buffer).length, errors: p.errors.length }, severity: 4 });
 /** Reautenticação válida agora, para ações que só às vezes a exigem. */
 export const recentAuth = (minutes: number): boolean => { const at = actor().session.reauthAt; return !!at && Date.now() - at.getTime() <= minutes * 60_000; };
 
 @Controller()
 export class SystemController {
-  constructor(@Inject(Db) private readonly db: Db, @Inject(DashboardService) private readonly dash: DashboardService, @Inject(ExportService) private readonly exports: ExportService) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(DashboardService) private readonly dash: DashboardService, @Inject(ExportService) private readonly exports: ExportService, @Inject(BrandService) private readonly brand: BrandService) {}
   @Get('health') @Public()
   async health() { await this.db.client.$queryRaw`SELECT 1`; return { status: 'ok' }; }
+  /* O logotipo aparece na tela de entrada, antes da sessão. */
+  @Get('brand') @Public()
+  brandInfo() { return this.brand.info(); }
+  @Get('brand/logo') @Public()
+  async logo(@Res() res: Response) {
+    const l = await this.brand.image(); if (!l) throw notFound();
+    res.setHeader('Content-Type', 'image/png'); res.setHeader('Content-Disposition', 'inline; filename="logotipo.png"');
+    // O endereço usado pela tela muda junto com a imagem.
+    res.setHeader('Cache-Control', 'public, max-age=3600'); res.end(l.body);
+  }
   @Get('dashboard') @CanView('dashboard')
   dashboard() { return this.dash.summary(); }
   @Get('counters') @AnySession()
@@ -63,13 +77,13 @@ export class SystemController {
 
 @Controller('inventory')
 export class InventoryController {
-  constructor(@Inject(InventoryService) private readonly svc: InventoryService, @Inject(ImportService) private readonly imports: ImportService, @Inject(OptionsService) private readonly options: OptionsService, @Inject(ExportService) private readonly exports: ExportService, @Inject(InventoryReader) private readonly reader: InventoryReader) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(InventoryService) private readonly svc: InventoryService, @Inject(ImportService) private readonly imports: ImportService, @Inject(OptionsService) private readonly options: OptionsService, @Inject(ExportService) private readonly exports: ExportService, @Inject(InventoryReader) private readonly reader: InventoryReader) {}
   @Get() @CanView('inventory')
   tree(@Query(zod(inventoryQuery)) q: Out<typeof inventoryQuery>) { return this.svc.tree(q.q, q.status); }
   @Get('form') @CanView('inventory')
   async form() { return { ...(await this.options.form('inventory')), departments: await this.svc.places() }; }
   @Get('activities/:id') @CanView('inventory')
-  detail(@Id() id: number) { return this.svc.detail(id); }
+  detail(@Id() id: number) { return this.db.seen(this.svc.detail(id), { module: 'inventory', action: 'record_viewed', entityType: 'activity', entityId: id }); }
   @Post('activities') @CanEdit('inventory')
   create(@Body(zod(activityInput)) d: ActivityInput, @Headers('idempotency-key') key?: string) { return this.svc.create(d, key); }
   @Put('activities/:id') @CanEdit('inventory')
@@ -90,7 +104,7 @@ export class InventoryController {
   @Get('import/template') @CanEdit('inventory')
   async template(@Res() res: Response) { const cfg = await this.options.formConfig('inventory'); template(res, 'CSD_Privacy_modelo_inventario.csv', [...COLUMNS, ...cfg.custom.filter((c) => c.active).map((c) => c.name)]); }
   @Post('import/preview') @HttpCode(200) @CanEdit('inventory')
-  preview(@Body() raw: unknown) { return this.imports.preview(raw); }
+  preview(@Body() raw: unknown) { return this.db.seen(this.imports.preview(raw), checked('inventory', 'inventory', raw)); }
   @Post('import/confirm') @HttpCode(200) @CanEdit('inventory')
   confirm(@Body() raw: unknown, @Query('digest', zod(digest)) d: string) { return this.imports.confirm(raw, d); }
   /** Usado pelo painel de teste de totais: mesma contagem da lista. */
@@ -100,9 +114,9 @@ export class InventoryController {
 
 @Controller('lookup')
 export class LookupController {
-  constructor(@Inject(LookupService) private readonly svc: LookupService, @Inject(ExportService) private readonly exports: ExportService) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(LookupService) private readonly svc: LookupService, @Inject(ExportService) private readonly exports: ExportService) {}
   @Get() @CanView('lookup')
-  search(@Query(zod(lookupQuery)) q: Out<typeof lookupQuery>) { return this.svc.search(actor().access.view.lookup, q.dimension, q.itemId, q.page, q.size); }
+  search(@Query(zod(lookupQuery)) q: Out<typeof lookupQuery>) { return this.db.seen(this.svc.search(actor().access.view.lookup, q.dimension, q.itemId, q.page, q.size), { module: 'lookup', action: 'lookup_viewed', after: { dimension: q.dimension, itemId: q.itemId ?? null, page: q.page } }); }
   @Post('export/:format') @HttpCode(200) @CanDo('lookup', 'export')
   export(@Param('format', zod(formatQuery)) format: 'csv' | 'pdf', @Query(zod(lookupQuery)) q: Out<typeof lookupQuery>) {
     return this.exports.request('lookup', { scope: actor().access.view.lookup, dimension: q.dimension, ...(q.itemId ? { itemId: q.itemId } : {}), format }, `CSD_Privacy_consulta_${stamp()}.${format}`, mime(format), { module: 'lookup', action: 'lookup_exported', after: { dimension: q.dimension, itemId: q.itemId ?? null, format } });
@@ -111,13 +125,13 @@ export class LookupController {
 
 @Controller('dpias')
 export class DpiaController {
-  constructor(@Inject(DpiaService) private readonly svc: DpiaService, @Inject(OptionsService) private readonly options: OptionsService, @Inject(CatalogService) private readonly catalog: CatalogService) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(DpiaService) private readonly svc: DpiaService, @Inject(OptionsService) private readonly options: OptionsService, @Inject(CatalogService) private readonly catalog: CatalogService) {}
   @Get() @CanView('dpia')
   list(@Query(zod(dpiaQuery)) q: Out<typeof dpiaQuery>) { return this.svc.list(q); }
   @Get('form') @CanView('dpia')
   async form() { return { ...(await this.options.form('dpia')), matrix: (await this.catalog.matrix()).matrix }; }
   @Get(':id') @CanView('dpia')
-  detail(@Id() id: number) { return this.svc.detail(id); }
+  detail(@Id() id: number) { return this.db.seen(this.svc.detail(id), { module: 'dpia', action: 'record_viewed', entityType: 'dpia', entityId: id }); }
   @Post() @CanEdit('dpia')
   create(@Body(zod(dpiaInput)) d: DpiaInput, @Headers('idempotency-key') key?: string) { return this.svc.create(d, key); }
   @Put(':id') @CanEdit('dpia')
@@ -128,13 +142,13 @@ export class DpiaController {
 
 @Controller('requests')
 export class RequestsController {
-  constructor(@Inject(RequestsService) private readonly svc: RequestsService, @Inject(OptionsService) private readonly options: OptionsService) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(RequestsService) private readonly svc: RequestsService, @Inject(OptionsService) private readonly options: OptionsService) {}
   @Get() @CanView('requests')
   list(@Query(zod(requestQuery)) q: Out<typeof requestQuery>) { return this.svc.list(q); }
   @Get('form') @CanView('requests')
   form() { return this.options.form('requests'); }
   @Get(':id') @CanView('requests')
-  detail(@Id() id: number) { return this.svc.detail(id); }
+  detail(@Id() id: number) { return this.db.seen(this.svc.detail(id), { module: 'requests', action: 'record_viewed', entityType: 'subject_request', entityId: id }); }
   @Post() @CanEdit('requests')
   create(@Body(zod(requestInput)) d: RequestInput, @Headers('idempotency-key') key?: string) { return this.svc.create(d, key); }
   @Post(':id/identity') @HttpCode(200) @CanEdit('requests')
@@ -150,11 +164,11 @@ const userQuery = z.strictObject({ q: line(120).default(''), ...paging }), steps
 
 @Controller('admin')
 export class AdminController {
-  constructor(@Inject(CatalogService) private readonly catalog: CatalogService, @Inject(SecurityService) private readonly security: SecurityService, @Inject(BackupService) private readonly backup: BackupService, @Inject(ExportService) private readonly exports: ExportService, @Inject(Params) private readonly params: Params) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(CatalogService) private readonly catalog: CatalogService, @Inject(SecurityService) private readonly security: SecurityService, @Inject(BackupService) private readonly backup: BackupService, @Inject(BrandService) private readonly brand: BrandService, @Inject(ExportService) private readonly exports: ExportService, @Inject(Params) private readonly params: Params) {}
   /* Listas */
   @Get('lists') @CanView('admin') lists() { return this.catalog.overview(); }
   @Get('lists/template') @CanEdit('admin') listTemplate(@Res() res: Response) { template(res, 'CSD_Privacy_modelo_listas.csv', LIST_COLUMNS); }
-  @Post('lists/import/preview') @HttpCode(200) @CanEdit('admin') listPreview(@Body() raw: unknown) { return this.catalog.previewLists(raw); }
+  @Post('lists/import/preview') @HttpCode(200) @CanEdit('admin') listPreview(@Body() raw: unknown) { return this.db.seen(this.catalog.previewLists(raw), checked('admin', 'lists', raw)); }
   @Post('lists/import/confirm') @HttpCode(200) @CanEdit('admin') listImport(@Body() raw: unknown, @Query('digest', zod(digest)) d: string) { return this.catalog.importLists(raw, d); }
   @Post('lists/export') @HttpCode(200) @CanDo('admin', 'export') listExport() { return this.exports.request('lists', {}, `CSD_Privacy_listas_${stamp()}.csv`, CSV_MIME, { module: 'admin', action: 'lists_exported' }); }
   @Get('lists/:key/items') @CanView('admin') items(@Param('key', zod(itemList)) key: string) { return this.catalog.items(key); }
@@ -168,7 +182,7 @@ export class AdminController {
   /* Departamentos e processos */
   @Get('org') @CanView('admin') org() { return this.catalog.org(); }
   @Get('org/template') @CanEdit('admin') orgTemplate(@Res() res: Response) { template(res, 'CSD_Privacy_modelo_departamentos.csv', ORG_COLUMNS); }
-  @Post('org/import/preview') @HttpCode(200) @CanEdit('admin') orgPreview(@Body() raw: unknown) { return this.catalog.previewOrg(raw); }
+  @Post('org/import/preview') @HttpCode(200) @CanEdit('admin') orgPreview(@Body() raw: unknown) { return this.db.seen(this.catalog.previewOrg(raw), checked('admin', 'org', raw)); }
   @Post('org/import/confirm') @HttpCode(200) @CanEdit('admin') orgImport(@Body() raw: unknown, @Query('digest', zod(digest)) d: string) { return this.catalog.importOrg(raw, d); }
   @Post('departments') @CanEdit('admin') addDep(@Body(zod(departmentInput)) d: { name: string }) { return this.catalog.addDepartment(d.name); }
   @Put('departments/:id') @HttpCode(204) @CanEdit('admin') renDep(@Id() id: number, @Body(zod(departmentUpdate)) d: Out<typeof departmentUpdate>) { return this.catalog.renameDepartment(id, d.name, d.version); }
@@ -199,7 +213,7 @@ export class AdminController {
   @Get('groups') @CanView('admin') groups() { return this.security.groups(); }
   @Put('groups') @HttpCode(204) @CanEdit('admin') @Reauth() saveGroup(@Body(zod(groupInput)) d: Out<typeof groupInput>) { return this.security.saveGroup(d); }
   @Delete('groups/:id') @HttpCode(204) @CanEdit('admin') @Reauth() delGroup(@Param('id', zod(guid)) id: string) { return this.security.removeGroup(id); }
-  @Get('users') @CanView('admin') users(@Query(zod(userQuery)) q: Out<typeof userQuery>) { return this.security.users(q.q, q.page, q.size); }
+  @Get('users') @CanView('admin') users(@Query(zod(userQuery)) q: Out<typeof userQuery>) { return this.db.seen(this.security.users(q.q, q.page, q.size), { module: 'admin', action: 'users_viewed', after: { filtered: !!q.q, page: q.page } }); }
   @Put('users/:id/active') @HttpCode(204) @CanEdit('admin') @Reauth() active(@Id() id: number, @Body(zod(userActive)) d: Out<typeof userActive>) { return this.security.setActive(id, d.active, d.version); }
   @Delete('users/:id') @HttpCode(204) @CanEdit('admin') @Reauth() erase(@Id() id: number) { return this.security.eraseUser(id); }
   /* SSO */
@@ -209,6 +223,9 @@ export class AdminController {
   @Post('sso/test') @HttpCode(200) @CanEdit('admin') @Reauth()
   async test(@Res({ passthrough: true }) res: Response) { const s = await this.security.testSso(); samlCookie(res, s.browser); return { url: s.url }; }
   @Post('sso/activate') @HttpCode(204) @CanEdit('admin') @Reauth() activate(@Body(zod(typedConfirm)) d: { confirmation: string }) { return this.security.activateSso(d.confirmation); }
+  /* Identidade visual */
+  @Put('brand/logo') @CanEdit('admin') @Reauth() saveLogo(@Body() raw: unknown, @Query('dark', zod(z.enum(['true', 'false']))) dark: string) { return this.brand.save(raw, dark === 'true'); }
+  @Delete('brand/logo') @HttpCode(204) @CanEdit('admin') @Reauth() removeLogo() { return this.brand.remove(); }
   /* Cópia e restauração */
   @Post('backup/export/:kind') @HttpCode(200) @CanDo('admin', 'export') @Reauth()
   exportBackup(@Param('kind', zod(z.enum(['full', 'config']))) kind: 'full' | 'config') {

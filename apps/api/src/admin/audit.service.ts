@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { auditQuery } from '@csd/shared';
+import { type auditQuery, fold } from '@csd/shared';
 import type { z } from 'zod';
 import { type AuditRow, GENESIS, payload } from '../core/audit.js';
 import { sha256 } from '../core/crypto.js';
@@ -12,6 +12,8 @@ type Query = z.output<typeof auditQuery>;
 const RANGE = { critical: { gte: 7 }, attention: { gte: 5, lte: 6 }, info: { lte: 4 } } as const;
 /** Início do dia em São Paulo (UTC-3, sem horário de verão desde 2019). */
 const start = (d: string): Date => new Date(`${d}T00:00:00.000-03:00`);
+/** Como a tela mostra quem não é uma pessoa identificada. */
+const ACTOR: Record<string, string> = { sistema: 'system', 'conta root': 'root', substituto: 'substitute', 'nao identificado': 'anonymous', unidentified: 'anonymous', deputy: 'substitute', 'root account': 'root' };
 const json = (e: AuditRow) => ({ ...e, id: String(e.id) });
 
 @Injectable()
@@ -30,7 +32,7 @@ export class AuditService {
     if (q.actor) {
       const ids = (await this.db.client.appUser.findMany({ where: { OR: [{ name: has(q.actor) }, { email: has(q.actor) }] }, select: { id: true }, take: 500 })).map((u) => u.id);
       if (/^#?\d{1,9}$/.test(q.actor)) ids.push(Number(q.actor.replace('#', '')));
-      and.push({ OR: [{ actorUserId: { in: ids } }, { actorType: { equals: q.actor.toLowerCase() } }] });
+      and.push({ OR: [{ actorUserId: { in: ids } }, { actorType: { equals: ACTOR[fold(q.actor)] ?? q.actor.toLowerCase() } }] });
     }
     if (q.q) and.push({ OR: [{ action: has(q.q) }, { entityType: has(q.q) }, { entityId: { equals: q.q } }, { reason: has(q.q) }, { ip: { equals: q.q } }, { correlationId: { equals: q.q } }] });
     return { AND: and };
@@ -54,11 +56,11 @@ export class AuditService {
       const batch: AuditRow[] = await this.db.client.auditEvent.findMany({ where: { AND: [where, before === null ? {} : { id: { lt: before } }] }, orderBy: { id: 'desc' }, take: 2000 });
       if (!batch.length) break;
       before = batch.at(-1)!.id;
-      for (const e of await this.withNames(batch)) out.push([e.id, e.timestampUtc.toISOString(), e.actorUserId ?? '', e.actorName ?? '', e.actorType, e.actorRoles.join(', '), e.authMethod ?? '', e.sessionRef ?? '', e.ip ?? '', e.method ?? '', e.route ?? '', e.correlationId ?? '', e.module, e.action, e.entityType ?? '', e.entityId ?? '', e.before ? JSON.stringify(e.before) : '', e.after ? JSON.stringify(e.after) : '', e.result, e.reason ?? '', e.severity, e.hash]);
+      for (const e of await this.withNames(batch)) out.push([e.id, e.timestampUtc.toISOString(), e.actorUserId ?? '', e.actorName ?? '', e.actorType, e.actorRoles.join(', '), e.authMethod ?? '', e.sessionRef ?? '', e.ip ?? '', e.method ?? '', e.route ?? '', e.correlationId ?? '', e.module, e.action, e.entityType ?? '', e.entityId ?? '', e.before ? JSON.stringify(e.before) : '', e.after ? JSON.stringify(e.after) : '', e.result, e.reason ?? '', e.severity, e.httpStatus ?? '', e.userAgent ?? '', e.appVersion ?? '', e.host ?? '', e.hash]);
     }
     return out;
   }
-  static readonly COLUMNS = ['id', 'timestamp_utc', 'actor_user_id', 'actor_name', 'actor_type', 'actor_roles', 'auth_method', 'session_ref', 'ip', 'method', 'route', 'correlation_id', 'module', 'action', 'entity_type', 'entity_id', 'before', 'after', 'result', 'reason', 'severity', 'hash'];
+  static readonly COLUMNS = ['id', 'timestamp_utc', 'actor_user_id', 'actor_name', 'actor_type', 'actor_roles', 'auth_method', 'session_ref', 'ip', 'method', 'route', 'correlation_id', 'module', 'action', 'entity_type', 'entity_id', 'before', 'after', 'result', 'reason', 'severity', 'http_status', 'user_agent', 'app_version', 'host', 'hash'];
 
   /** Refaz a cadeia inteira e aponta o primeiro evento divergente. */
   async verify(): Promise<{ ok: boolean; checked: number; brokenAt: string | null }> {

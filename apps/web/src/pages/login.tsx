@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 import { api, ApiError } from '../lib/api.js';
+import { BrandMark, logoUrl, useBrand } from '../lib/brand.js';
 import { clearDrafts } from '../lib/hooks.js';
 import { useI18n } from '../lib/i18n.js';
 import { useSession } from '../lib/session.js';
@@ -11,9 +12,9 @@ import { Btn, Field, Text } from '../ui/form.js';
 
 const inside = (v: string | null): string => (v && /^\/(?![/\\])/.test(v) ? v : '/');
 const Frame = ({ children }: { children: React.ReactNode }) => {
-  const { t } = useI18n();
+  const { t } = useI18n(), { logo } = useBrand();
   return <div className="flex min-h-screen flex-col items-center bg-navy p-4"><div className="on-dark flex w-full max-w-md justify-end"><LanguageSelect dark /></div>
-    <main className="my-auto w-full max-w-md rounded-lg bg-surface p-6"><p className="text-xl font-bold text-navy">CSD BR</p><h1 className="mb-1">{t('app.name')}</h1>{children}</main></div>;
+    <main className="my-auto w-full max-w-md rounded-lg bg-surface p-6"><p className="mb-2 text-xl font-bold text-navy">{logo ? <BrandMark src={logoUrl(logo)} dark={logo.dark} className={logo.dark ? '' : 'px-0!'} /> : 'CSD BR'}</p><h1 className="mb-1">{t('app.name')}</h1>{children}</main></div>;
 };
 export function LoginPage() {
   const { t } = useI18n(), { me, loading, refresh } = useSession(), [q] = useSearchParams(), back = inside(q.get('returnTo')), error = q.get('erro');

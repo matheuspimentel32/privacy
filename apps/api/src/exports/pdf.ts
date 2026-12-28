@@ -2,7 +2,7 @@ import PDFDocument from 'pdfkit';
 import { formatDay, today } from '@csd/shared';
 
 const NAVY = '#002435', LINE = '#DDE1E7', INK = '#323232';
-export interface PdfReport { title: string; subtitle: string; landscape: boolean; head: string[]; widths: number[]; rows: string[][] }
+export interface PdfReport { title: string; subtitle: string; landscape: boolean; head: string[]; widths: number[]; rows: string[][]; logo: { body: Buffer; dark: boolean; width: number; height: number } | null }
 /** Tabela com cabeçalho repetido em cada página. Fonte embutida equivalente à Arial, sem recurso externo. */
 export function renderPdf(r: PdfReport): Promise<Buffer> {
   return new Promise((ok, no) => {
@@ -13,9 +13,16 @@ export function renderPdf(r: PdfReport): Promise<Buffer> {
     const total = r.widths.reduce((a, b) => a + b, 0), cols = r.widths.map((w) => (w / total) * width);
     // Caractere fora da fonte padrão vira "?" em vez de quebrar o arquivo.
     const safe = (s: string) => s.replace(/[^\u0020-\u007e\u00a0-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\n]/g, '?');
-    doc.font('Helvetica-Bold').fontSize(14).fillColor(NAVY).text(r.title, left, 36, { width });
-    doc.font('Helvetica').fontSize(9).fillColor(INK).text(r.subtitle, { width });
-    let y = doc.y + 8;
+    // O logotipo ocupa no máximo 110 x 28 pontos, no canto direito do cabeçalho.
+    let textWidth = width, logoEnd = 0;
+    if (r.logo) {
+      const k = Math.min(110 / r.logo.width, 28 / r.logo.height), w = r.logo.width * k, h = r.logo.height * k, x = left + width - w - 6;
+      if (r.logo.dark) doc.rect(x - 6, 30, w + 12, h + 12).fill(NAVY);
+      doc.image(r.logo.body, x, 36, { width: w, height: h }); textWidth = width - w - 24; logoEnd = 36 + h + 6;
+    }
+    doc.font('Helvetica-Bold').fontSize(14).fillColor(NAVY).text(r.title, left, 36, { width: textWidth });
+    doc.font('Helvetica').fontSize(9).fillColor(INK).text(r.subtitle, { width: textWidth });
+    let y = Math.max(doc.y, logoEnd) + 8;
     const heightOf = (cells: string[], bold: boolean) => { doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size); return Math.max(...cells.map((c, i) => doc.heightOfString(c || ' ', { width: cols[i]! - pad * 2 }))) + pad * 2; };
     const line = (cells: string[], h: number, head: boolean) => {
       let x = left;

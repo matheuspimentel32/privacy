@@ -1,13 +1,11 @@
-import 'reflect-metadata';
-import { RequestMethod } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MODULES } from '@csd/shared';
-import { CONTROLLERS } from '../src/app.js';
 import { AuditService } from '../src/admin/audit.service.js';
-import { buckets, REAUTH, RULE, type Rule } from '../src/auth/guard.js';
+import { buckets, type Rule } from '../src/auth/guard.js';
 import { loadEnv } from '../src/core/env.js';
 import { type Client, createHarness, type Harness, kit, type Login } from './harness.js';
+import { codeRoutes, fill } from './routes.js';
 
 let h: Harness, k: Awaited<ReturnType<typeof kit>>; const who = {} as Record<Login, Client>;
 beforeAll(async () => { h = await createHarness(); k = await kit(h); for (const l of ['admin', 'encarregado', 'cgdp', 'colaborador-a', 'auditoria'] as const) who[l] = await h.login(l); });
@@ -15,15 +13,7 @@ beforeEach(() => buckets.clear());
 afterAll(() => h.close());
 
 interface Route { method: 'get' | 'post' | 'put' | 'delete'; path: string; rule: Rule | undefined; reauth: boolean }
-const routes: Route[] = CONTROLLERS.flatMap((C) => {
-  const base = Reflect.getMetadata('path', C) as string, proto = C.prototype as unknown as Record<string, unknown>;
-  return Object.getOwnPropertyNames(proto).flatMap((n) => {
-    const fn = proto[n] as object; if (n === 'constructor' || typeof fn !== 'function' || !Reflect.hasMetadata('path', fn)) return [];
-    const p = Reflect.getMetadata('path', fn) as string, method = RequestMethod[Reflect.getMetadata('method', fn) as number]!.toLowerCase() as Route['method'];
-    const path = `/api/${base}/${p}`.replace(/\/+/g, '/').replace(/\/$/, '').replace(/:id/g, '999999').replace(':format', 'csv').replace(':key', base === 'admin' && p.startsWith('param') ? 'deadlines' : 'systems').replace(':module', 'inventory').replace(':field', 'purposes').replace(':kind', 'full');
-    return [{ method, path, rule: Reflect.getMetadata(RULE, fn) as Rule | undefined, reauth: Reflect.getMetadata(REAUTH, fn) === true }];
-  });
-});
+const routes: Route[] = codeRoutes.map((r) => ({ ...r, path: fill(r.path) }));
 const call = (r: Route, c?: Client, csrf = true) => { const t = request(h.http)[r.method](r.path); if (c) t.set('Cookie', c.cookie); if (c && csrf) t.set('X-CSRF-Token', c.csrf); return r.method === 'get' ? t : t.send({}); };
 const label = (r: Route) => `${r.method.toUpperCase()} ${r.path}`;
 /** Seção 6, escrita à parte do código: módulo, nível e permissão adicional por perfil. */
@@ -35,7 +25,7 @@ const CAPS: Record<string, string[]> = { admin: ['export'], encarregado: ['expor
 
 describe('todas as rotas, lidas do código', () => {
   it('há rotas, e toda rota declara a regra de acesso', () => { expect(routes.length).toBeGreaterThan(75); expect(routes.filter((r) => !r.rule).map(label)).toEqual([]); });
-  it('rotas públicas são só estas', () => expect(routes.filter((r) => r.rule?.kind === 'public').map(label).sort()).toEqual(['GET /api/auth/login', 'GET /api/auth/options', 'GET /api/auth/saml/metadata', 'GET /api/health', 'POST /api/auth/root/login', 'POST /api/auth/saml/acs']));
+  it('rotas públicas são só estas', () => expect(routes.filter((r) => r.rule?.kind === 'public').map(label).sort()).toEqual(['GET /api/auth/login', 'GET /api/auth/options', 'GET /api/auth/saml/metadata', 'GET /api/brand', 'GET /api/brand/logo', 'GET /api/health', 'POST /api/auth/root/login', 'POST /api/auth/saml/acs']));
   it('sem login, nenhuma responde', async () => { for (const r of routes.filter((x) => x.rule?.kind !== 'public')) { const x = await call(r); expect([x.status, x.body.code], label(r)).toEqual([401, 'UNAUTHENTICATED']); } });
   it('sem token CSRF, nenhuma altera', async () => { for (const r of routes.filter((x) => x.method !== 'get' && x.rule?.kind !== 'public')) { buckets.clear(); expect((await call(r, who.admin, false)).body.code, label(r)).toBe('CSRF'); } });
   it.each(Object.keys(LEVEL))('perfil %s alcança só o previsto', async (l) => {
@@ -46,7 +36,7 @@ describe('todas as rotas, lidas do código', () => {
     }
   });
   it('a rota de decisão de DPIA e a de revisão pedem a permissão própria', () => { expect(routes.find((r) => r.path.endsWith('/decision'))!.rule!.cap).toBe('approveDpia'); expect(routes.find((r) => r.path.endsWith('/review'))!.rule!.cap).toBe('reviewInventory'); });
-  it('ações críticas pedem reautenticação', () => { const need = ['PUT /api/admin/matrix', 'POST /api/admin/roles', 'PUT /api/admin/roles/999999', 'DELETE /api/admin/roles/999999', 'PUT /api/admin/groups', 'DELETE /api/admin/groups/999999', 'PUT /api/admin/sso', 'POST /api/admin/sso/test', 'POST /api/admin/sso/activate', 'POST /api/admin/backup/export/full', 'POST /api/admin/backup/restore', 'POST /api/admin/backup/defaults', 'POST /api/audit/export']; expect(routes.filter((r) => need.includes(label(r)) && !r.reauth).map(label)).toEqual([]); expect(routes.filter((r) => need.includes(label(r))).length).toBe(need.length); });
+  it('ações críticas pedem reautenticação', () => { const need = ['PUT /api/admin/matrix', 'POST /api/admin/roles', 'PUT /api/admin/roles/999999', 'DELETE /api/admin/roles/999999', 'PUT /api/admin/groups', 'DELETE /api/admin/groups/999999', 'PUT /api/admin/sso', 'PUT /api/admin/brand/logo', 'DELETE /api/admin/brand/logo', 'POST /api/admin/sso/test', 'POST /api/admin/sso/activate', 'POST /api/admin/backup/export/full', 'POST /api/admin/backup/restore', 'POST /api/admin/backup/defaults', 'POST /api/audit/export']; expect(routes.filter((r) => need.includes(label(r)) && !r.reauth).map(label)).toEqual([]); expect(routes.filter((r) => need.includes(label(r))).length).toBe(need.length); });
 });
 
 describe('trilha', () => {

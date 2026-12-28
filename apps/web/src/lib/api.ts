@@ -40,6 +40,7 @@ export const api = {
   post: <R = void>(p: string, json: unknown = {}, headers?: Record<string, string>) => call<R>('POST', p, { json }, headers),
   put: <R = void>(p: string, json: unknown) => call<R>('PUT', p, { json }),
   del: (p: string) => call<void>('DELETE', p),
+  image: (p: string, file: Blob) => call<void>('PUT', p, { file, mime: 'image/png' }),
   file: <R>(p: string, file: Blob, mime: 'text/csv' | 'application/octet-stream') => call<R>('POST', p, { file, mime }),
 };
 export const query = (o: Record<string, string | number | undefined | null | false>): string => {

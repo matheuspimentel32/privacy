@@ -5,6 +5,8 @@ const minutes = (d: number) => z.coerce.number().int().positive().default(d);
 const schema = z.object({
   APP_ENV: z.enum(['DEV', 'HML', 'PRD']),
   APP_BASE_URL: z.url().transform((u) => u.replace(/\/+$/, '')),
+  /** Versão publicada, gravada em cada evento da trilha. */
+  APP_VERSION: z.string().regex(/^[\w.+-]{0,60}$/).default('').transform((v) => v || 'local'),
   PORT: z.coerce.number().int().default(3000),
   TRUST_PROXY: z.string().default(''),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),

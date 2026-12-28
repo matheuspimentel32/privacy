@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { activityDisplayStatus, containsHolderData, CsvError, DEFAULT_MATRIX, dictionaries, FIELDS, hasPlaceholder, isDay, levelOf, LIST_KEYS, MODULES, neutralize, parseCsv, residualAllowed, restore, textOn, toCsv, translate, today, addDays } from '../src/index.js';
 
@@ -34,5 +35,9 @@ describe('dicionários', () => {
   it('têm as mesmas chaves e variáveis, sem texto vazio', () => { expect(Object.keys(en)).toEqual(Object.keys(pt)); for (const [k, v] of Object.entries(pt)) { const e = en[k as keyof typeof en]; expect(v.trim() && e.trim(), k).toBeTruthy(); expect(vars(e), k).toEqual(vars(v)); } });
   it('sem exclamação, reticências, emoji ou ponto centralizado', () => { for (const [k, v] of [...Object.entries(pt), ...Object.entries(en)]) expect(v, k).not.toMatch(/[!…·]|\.\.\.|\p{Extended_Pictographic}/u); });
   it('todo campo, lista e módulo tem texto', () => { for (const [m, fs] of Object.entries(FIELDS)) for (const f of fs) for (const p of ['field', 'help']) expect(pt, `${p}.${m}.${f.key}`).toHaveProperty([`${p}.${m}.${f.key}`]); for (const l of LIST_KEYS) expect(pt).toHaveProperty([`list.${l}`]); for (const m of MODULES) expect(pt).toHaveProperty([`module.${m}`]); });
+  it('o inventário da trilha (docs/trilha.md) lista toda ação registrada, e só elas', () => {
+    const doc = readFileSync(new URL('../../../docs/trilha.md', import.meta.url), 'utf8').split('## Lista de eventos')[1]!, listed = [...doc.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]!), used = Object.keys(pt).filter((k) => k.startsWith('audit.action.')).map((k) => k.slice(13));
+    expect(listed.sort()).toEqual(used.sort());
+  });
   it('plural', () => { expect(translate('pt-BR', 'notice.requestDue.late', { protocol: 'TIT-0001', days: 1 })).toContain('há 1 dia.'); expect(translate('pt-BR', 'notice.requestDue.late', { protocol: 'TIT-0001', days: 2 })).toContain('há 2 dias.'); });
 });

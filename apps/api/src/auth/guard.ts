@@ -60,14 +60,14 @@ export class AccessGuard implements CanActivate {
       if (st.reason === 'REVALIDATE') throw new AppError('REVALIDATE_REQUIRED', 401);
       if (st.session) {
         await this.sessions.destroy(st.session.id);
-        await this.db.log({ module: 'auth', action: st.reason === 'EXPIRED' ? 'session_expired' : 'session_revoked', actorUserId: st.session.userId, actorType: st.session.kind === 'root' ? 'root' : 'user', sessionRef: st.session.id, severity: 3 });
+        await this.db.log({ module: 'auth', action: st.reason === 'EXPIRED' ? 'session_expired' : 'session_revoked', actorUserId: st.session.userId, actorType: st.session.kind === 'root' ? 'root' : 'user', sessionRef: st.session.id, severity: 3, httpStatus: 401 });
       }
       throw new AppError(st.session ? 'SESSION_EXPIRED' : 'UNAUTHENTICATED', 401);
     }
     c.session = st.session; c.access = st.access;
     if (!buckets.hit(`s:${st.session.userId ?? 'root'}`, p.requestsPerMinute)) throw new AppError('RATE_LIMITED', 429);
     if (unsafe && !safeEqual(String(req.headers['x-csrf-token'] ?? ''), st.session.csrfToken)) {
-      await this.db.log({ module: 'auth', action: 'csrf_failure', result: 'denied', severity: 7 });
+      await this.db.log({ module: 'auth', action: 'csrf_failure', result: 'denied', reason: 'token', severity: 7, httpStatus: 403 });
       throw new AppError('CSRF', 403);
     }
     if (st.session.stage !== 'READY') {
@@ -84,13 +84,13 @@ export class AccessGuard implements CanActivate {
   }
   /** Para a pessoa, igual a um endereço inexistente. Na trilha, acesso negado. */
   private async deny(): Promise<never> {
-    await this.db.log({ module: 'auth', action: 'access_denied', result: 'denied', severity: 5 });
+    await this.db.log({ module: 'auth', action: 'access_denied', result: 'denied', severity: 5, httpStatus: 404 });
     throw notFound();
   }
   private async checkOrigin(req: Request): Promise<void> {
     const o = req.headers.origin, site = req.headers['sec-fetch-site'];
     if ((o && o !== new URL(this.env.APP_BASE_URL).origin) || (typeof site === 'string' && !['same-origin', 'none'].includes(site))) {
-      await this.db.log({ module: 'auth', action: 'csrf_failure', result: 'denied', reason: 'origin', severity: 7 });
+      await this.db.log({ module: 'auth', action: 'csrf_failure', result: 'denied', reason: 'origin', severity: 7, httpStatus: 403 });
       throw new AppError('CSRF', 403);
     }
   }

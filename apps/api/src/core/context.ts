@@ -7,6 +7,8 @@ export interface SessionInfo {
 export interface RequestContext {
   requestId: string; ip: string; userAgent: string; method: string; route: string;
   session?: SessionInfo; access?: Access;
+  /** A recusa desta requisição já está na trilha: o filtro de erros não repete. */
+  recorded?: boolean;
 }
 export const requestContext = new AsyncLocalStorage<RequestContext>();
 export const ctx = (): RequestContext | undefined => requestContext.getStore();

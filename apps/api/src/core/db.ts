@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
+import { hostname } from 'node:os';
 import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Prisma, PrismaClient } from '../generated/prisma/client.js';
-import { appendEvents, type AuditInput } from './audit.js';
+import { appendEvents, type AuditInput, origin } from './audit.js';
+import { ctx } from './context.js';
 import { AppError, conflict } from './errors.js';
 import { ENV, type Env } from './env.js';
 
@@ -23,6 +25,7 @@ export function pgOptions(url: string) {
 export class Db implements OnModuleDestroy {
   readonly client: PrismaClient;
   constructor(@Inject(ENV) env: Env) {
+    origin.version = env.APP_VERSION; origin.host = hostname().slice(0, 100);
     this.client = new PrismaClient({ adapter: new PrismaPg({ ...pgOptions(env.DATABASE_URL), max: 15, statement_timeout: 30_000, connectionTimeoutMillis: 10_000 }), log: [] });
   }
   async onModuleDestroy(): Promise<void> { await this.client.$disconnect(); }
@@ -34,12 +37,16 @@ export class Db implements OnModuleDestroy {
   async tx<T>(fn: (tx: Tx, log: (e: AuditInput) => void) => Promise<T>, timeout = 20_000): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       try {
-        return await this.client.$transaction(async (tx) => {
+        let refused = false;
+        const out = await this.client.$transaction(async (tx) => {
           const events: AuditInput[] = [];
           const r = await fn(tx, (e) => void events.push(e));
           await appendEvents(tx, events);
+          refused = events.some((e) => (e.result ?? 'success') !== 'success');
           return r;
         }, { timeout, maxWait: 10_000 });
+        const c = ctx(); if (refused && c) c.recorded = true;
+        return out;
       } catch (e) {
         if (e instanceof AppError) throw e;
         if (attempt < 2 && isRetryable(e)) continue;
@@ -50,6 +57,11 @@ export class Db implements OnModuleDestroy {
   }
   /** Evento sem ação associada (acesso negado, consulta, falha de entrada). */
   async log(...events: AuditInput[]): Promise<void> { await this.tx(async (_, log) => events.forEach(log)); }
+
+  /** Leitura de registro sensível: o conteúdo só sai depois de o evento ser gravado. */
+  async seen<T>(read: Promise<T>, e: AuditInput | ((r: T) => AuditInput)): Promise<T> {
+    const r = await read; await this.log({ severity: 2, ...(typeof e === 'function' ? e(r) : e) }); return r;
+  }
 
   /** Repetição do mesmo envio devolve o primeiro resultado, sem gravar de novo. */
   async once<T extends Prisma.InputJsonValue>(key: string | undefined, userId: number | null, fn: (tx: Tx, log: (e: AuditInput) => void) => Promise<T>): Promise<T> {

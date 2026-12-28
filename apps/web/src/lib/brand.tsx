@@ -1,0 +1,45 @@
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { api, ApiError } from './api.js';
+
+export interface Logo { version: string; width: number; height: number; dark: boolean }
+const Ctx = createContext<{ logo: Logo | null; reload(): Promise<void> }>({ logo: null, reload: async () => undefined });
+export const useBrand = () => useContext(Ctx);
+export const logoUrl = (l: Logo): string => `/api/brand/logo?v=${l.version}`;
+export function BrandProvider({ children }: { children: ReactNode }) {
+  const [logo, set] = useState<Logo | null>(null);
+  // Sem resposta, a tela usa o texto: o logotipo nunca impede a entrada.
+  const reload = useCallback(() => api.get<{ logo: Logo | null }>('/brand').then((r) => set(r.logo), () => undefined), []);
+  useEffect(() => { void reload(); }, [reload]);
+  return <Ctx.Provider value={useMemo(() => ({ logo, reload }), [logo, reload])}>{children}</Ctx.Provider>;
+}
+/** Logotipo enviado, sobre o fundo em que ele se lê, ou o nome por extenso. */
+export function BrandMark({ src, dark, className = '' }: { src: string; dark: boolean; className?: string }) {
+  return <span className={`inline-flex max-w-full items-center rounded-md px-2 py-1 ${dark ? 'bg-navy' : 'bg-white'} ${className}`}><img src={src} alt="CSD BR" className="max-h-10 max-w-full object-contain" /></span>;
+}
+
+const MAX_FILE = 5 * 1024 * 1024, MAX_OUT = 512 * 1024, TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'];
+export const LOGO_TYPES = TYPES.join(',');
+const read = (b: Blob): Promise<string> => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(new ApiError('LOGO_INVALID', 422)); r.readAsDataURL(b); });
+/**
+ * Redesenha a imagem e gera um PNG novo. Do arquivo original, só os pontos visíveis seguem para o servidor.
+ * O SVG é aberto como imagem, modo em que o navegador não executa script nem busca recurso externo.
+ */
+export async function toPng(file: File): Promise<string> {
+  if (!TYPES.includes(file.type)) throw new ApiError('LOGO_INVALID', 422);
+  if (file.size > MAX_FILE) throw new ApiError('TOO_LARGE', 413);
+  const img = new Image(); img.src = await read(file);
+  await img.decode().catch(() => { throw new ApiError('LOGO_INVALID', 422); });
+  const w = img.naturalWidth || 300, h = img.naturalHeight || 100, vector = file.type === 'image/svg+xml';
+  for (let limit = 800; limit >= 100; limit = Math.floor(limit * 0.75)) {
+    const k = Math.min(limit / w, (limit * 0.4) / h, vector ? Infinity : 1), c = document.createElement('canvas');
+    c.width = Math.round(w * k); c.height = Math.round(h * k);
+    if (c.width < 16 || c.height < 16) throw new ApiError('LOGO_SIZE', 422);
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    const out = await new Promise<Blob | null>((ok) => { try { c.toBlob(ok, 'image/png'); } catch { ok(null); } });
+    if (!out) break;
+    if (out.size <= MAX_OUT) return read(out);
+  }
+  throw new ApiError('LOGO_INVALID', 422);
+}
+/** Volta do rascunho (data:) para o arquivo, sem passar pela rede. */
+export function pngBlob(url: string): Blob { const s = atob(url.slice(url.indexOf(',') + 1)); return new Blob([Uint8Array.from(s, (c) => c.charCodeAt(0))], { type: 'image/png' }); }

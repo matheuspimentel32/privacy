@@ -136,7 +136,8 @@ export class SecurityService {
     if (id === actor().userId) throw refuse('OWN_USER');
     await this.db.tx(async (tx, log) => {
       await this.stillActive(tx);
-      mustChange(await tx.appUser.updateMany({ where: { id, deletedAt: null }, data: { name: null, email: null, objectId: null, active: false, deletedAt: new Date(), version: { increment: 1 } } }));
+      const { count } = await tx.appUser.updateMany({ where: { id, deletedAt: null }, data: { name: null, email: null, objectId: null, active: false, deletedAt: new Date(), version: { increment: 1 } } });
+      if (!count) throw notFound();
       await tx.session.deleteMany({ where: { userId: id } });
       await tx.notification.deleteMany({ where: { userId: id } });
       log({ module: 'admin', action: 'user_erased', entityType: 'app_user', entityId: id, severity: 7 });
@@ -211,6 +212,7 @@ export class SecurityService {
     const loc = (tag: string) => { const e = idp.getElementsByTagNameNS('urn:oasis:names:tc:SAML:2.0:metadata', tag); for (let i = 0; i < e.length; i++) if (e[i]!.getAttribute('Binding')?.endsWith('HTTP-Redirect')) return e[i]!.getAttribute('Location') ?? ''; return ''; };
     const certs: string[] = [], c = idp.getElementsByTagNameNS('http://www.w3.org/2000/09/xmldsig#', 'X509Certificate');
     for (let i = 0; i < c.length; i++) certs.push(normalizeCert(c[i]!.textContent ?? ''));
+    await this.db.log({ module: 'admin', action: 'sso_metadata_read', after: { host: new URL(url).host, certificates: certs.length }, severity: 5 });
     return { idpIssuer, tenantId: /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(idpIssuer)?.[0]?.toLowerCase() ?? '', loginUrl: loc('SingleSignOnService'), logoutUrl: loc('SingleLogoutService'), certificates: [...new Set(certs)].slice(0, 2) };
   }
 }

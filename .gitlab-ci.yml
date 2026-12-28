@@ -69,7 +69,7 @@ imagem:
   script:
     - |
       for t in app migrate; do
-        docker build --target $t -t csd-privacy-$t:$CI_COMMIT_SHA .
+        docker build --target $t --build-arg APP_VERSION=$CI_COMMIT_SHORT_SHA -t csd-privacy-$t:$CI_COMMIT_SHA .
         docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" aquasec/trivy:0.77.0 image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL csd-privacy-$t:$CI_COMMIT_SHA
         docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" aquasec/trivy:0.77.0 image --format cyclonedx --output /out/sbom-$t.json csd-privacy-$t:$CI_COMMIT_SHA
       done

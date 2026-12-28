@@ -173,7 +173,7 @@ export class CatalogService {
         const i = cur ? await tx.optionItem.update({ where: { id: cur.id }, data: { ...data, version: { increment: 1 } } }) : await tx.optionItem.create({ data: { ...data, listKey: key, createdBy: userId } });
         if (cur) log({ module: 'admin', action: 'option_updated', entityType: 'option_item', entityId: i.id, ...diff({ name: cur.name, active: cur.active, appliesCommon: cur.appliesCommon, appliesSensitive: cur.appliesSensitive, marker: cur.marker, status: cur.status }, { name: d.name, active: d.active, appliesCommon: d.appliesCommon, appliesSensitive: d.appliesSensitive, marker: d.marker, status: 'OFFICIAL' }), reason: 'csv', severity: 4 });
       }
-      log({ module: 'admin', action: 'lists_imported', after: { created: preview.created, updated: preview.updated, errors: preview.errors.length, lists: [...new Set(plans.map((p) => p.key))] }, severity: 5 });
+      log({ module: 'admin', action: 'lists_imported', after: { file: sha256(raw as Buffer), created: preview.created, updated: preview.updated, errors: preview.errors.length, lists: [...new Set(plans.map((p) => p.key))] }, severity: 5 });
       return { imported: plans.length };
     }, 120_000);
   }
@@ -265,7 +265,7 @@ export class CatalogService {
       if (newDeps.size) await tx.department.createMany({ data: [...newDeps].map(([nameKey, name]) => ({ name, nameKey, updatedBy: userId })) });
       const ids = new Map((await tx.department.findMany({ select: { id: true, nameKey: true } })).map((d) => [d.nameKey, d.id]));
       if (newProcs.length) await tx.process.createMany({ data: newProcs.map((p) => ({ departmentId: ids.get(p.dep)!, name: p.name, nameKey: fold(p.name), updatedBy: userId })) });
-      log({ module: 'admin', action: 'org_imported', after: { departments: [...newDeps.values()], processes: newProcs.length }, severity: 5 });
+      log({ module: 'admin', action: 'org_imported', after: { file: sha256(raw as Buffer), departments: [...newDeps.values()], processes: newProcs.length }, severity: 5 });
       return { imported: preview.created };
     }, 60_000);
   }

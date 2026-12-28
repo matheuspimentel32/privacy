@@ -34,7 +34,7 @@ export class RootService {
   constructor(@Inject(Db) private readonly db: Db, @Inject(CryptoService) private readonly crypto: CryptoService, @Inject(SessionService) private readonly sessions: SessionService) {}
 
   private event(action: string, result: 'success' | 'denied' = 'success', reason?: string) {
-    return { module: 'auth' as const, action, actorType: 'root' as const, actorUserId: null, authMethod: 'break_glass', result, severity: 9, ...(reason ? { reason } : {}) };
+    return { module: 'auth' as const, action, actorType: 'root' as const, actorUserId: null, authMethod: 'break_glass', result, severity: 9, ...(reason ? { reason } : {}), ...(result === 'denied' ? { httpStatus: 401 } : {}) };
   }
   private async check(password: string): Promise<{ ok: boolean; locked: boolean }> {
     const r = await this.db.client.rootAccount.findUnique({ where: { id: 1 } });
@@ -70,7 +70,8 @@ export class RootService {
     if (!c.ok || d.username !== 'root') return this.failed('root_login');
     const r = await this.db.client.rootAccount.findUniqueOrThrow({ where: { id: 1 } });
     const stage = r.mustChange ? 'PASSWORD' : r.totpSecret && r.totpLastStep !== null ? 'READY' : 'TOTP';
-    if (stage === 'READY' && !d.code) throw new AppError('CODE_REQUIRED', 401);
+    // Senha certa sem o código: quem errou o segundo fator também precisa aparecer na trilha.
+    if (stage === 'READY' && !d.code) { await this.db.log(this.event('root_login', 'denied', 'code_required')); throw new AppError('CODE_REQUIRED', 401); }
     const done = await this.db.tx(async (tx, log) => {
       if (stage === 'READY' && !(await this.useCode(tx, d.code!))) return false;
       await tx.rootAccount.update({ where: { id: 1 }, data: { failures: 0, lockedUntil: null } });
@@ -97,7 +98,7 @@ export class RootService {
   }
   async confirmTotp(code: string, session: SessionInfo): Promise<void> {
     const ok = await this.db.tx(async (tx, log) => {
-      if (!(await this.useCode(tx, code))) { log(this.event('root_totp_enrolled', 'denied', 'code')); return false; }
+      if (!(await this.useCode(tx, code))) { log({ ...this.event('root_totp_enrolled', 'denied', 'code'), httpStatus: 422 }); return false; }
       await tx.session.update({ where: { id: session.id }, data: { stage: 'READY', reauthAt: new Date() } });
       log(this.event('root_totp_enrolled'));
       return true;
