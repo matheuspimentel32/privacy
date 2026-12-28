@@ -13,14 +13,15 @@ Situação em 28/12/2026. As fases foram feitas em sequência, sem parada, por d
 | 6. Titulares | Protocolo, prazos, interações, modelo de resposta | Encarregado, em Titulares |
 | 7. Painel, avisos e cópia | Indicadores, avisos, cópia assinada e restauração | Painel; Administração, Cópia e restauração |
 | 8. Endurecimento | Testes de tela, prova das travas, revisão de segurança, Terraform, documentação | `make check`, `make e2e`, `npm run test:guards` |
-| Acréscimos | Logotipo pela tela, trilha conforme a OWASP, OWASP Top 10 em cada tela | Administração, Identidade visual; [trilha.md](trilha.md); [owasp-por-tela.md](owasp-por-tela.md) |
+| Acréscimos | Logotipo e símbolo pela tela, trilha conforme a OWASP, OWASP Top 10 em cada tela, contato do titular, ciclo de revisão, envio ao SIEM | Administração, Identidade visual; [trilha.md](trilha.md); [owasp-por-tela.md](owasp-por-tela.md) |
 
 ## Testado
 
-- 305 testes automáticos: 267 da API com PostgreSQL real, 31 das regras e 7 da tela. Cobertura da API: 94% das linhas e 79% dos desvios.
-- 46 testes no navegador: instalação pela root, jornada completa dos módulos, OWASP Top 10 nas 27 telas e todas as telas em 390, 768, 1366 e 1920 px, com verificação automática de acessibilidade.
-- 62 travas de segurança desligadas uma a uma, todas acusadas por algum teste.
-- Ida e volta das migrations `0003` e `0004` em cópia temporária, com contagem por tabela igual.
+- 350 testes automáticos: 310 da API com PostgreSQL real, 33 das regras e 7 da tela. Cobertura da API: 94% das linhas e 80% dos desvios.
+- 48 testes no navegador: instalação pela root, jornada completa dos módulos, OWASP Top 10 nas 27 telas e todas as telas em 390, 768, 1366 e 1920 px, com verificação automática de acessibilidade.
+- 76 travas de segurança desligadas uma a uma, todas acusadas por algum teste.
+- Ida e volta das migrations `0003` a `0007` em cópia temporária, com contagem por tabela igual.
+- Envio ao SIEM com servidores TLS e HTTPS locais: entrega, ordem, queda, retomada e certificado recusado.
 - Cópia diária da trilha no armazenamento local, com exclusão recusada.
 - Imagens sem root, com disco só de leitura e sem privilégios. Terraform com `validate`.
 - Importação pela tela das 203 listas iniciais e de um inventário fictício.
@@ -28,6 +29,7 @@ Situação em 28/12/2026. As fases foram feitas em sequência, sem parada, por d
 ## Não verificado
 
 - **Entra ID real:** o SAML foi testado com um IdP local. Falta o tenant da CSD BR.
+- **SIEM real:** nenhum produto foi conectado. QRadar, Sentinel, Splunk e Google SecOps foram simulados.
 - **AWS:** nada foi publicado. RDS, S3, KMS, WAF e ECS só passaram por `validate`.
 - **CI no GitLab:** os comandos foram executados localmente; o pipeline em si, não.
 - **Volume:** sem teste de carga nem com o inventário real.
@@ -38,4 +40,4 @@ Situação em 28/12/2026. As fases foram feitas em sequência, sem parada, por d
 
 ## Diferenças da especificação
 
-React 19 e SeaweedFS (ADRs 0001 e 0003), logotipo enviado pela tela (ADR 0012) e listas iniciais fora da instalação (ADR 0010).
+React 19 e SeaweedFS (ADRs 0001 e 0003), logotipo enviado pela tela (ADR 0012), listas iniciais fora da instalação (ADR 0010), nome e e-mail do titular (ADR 0013) e início do ciclo de revisão (ADR 0014).

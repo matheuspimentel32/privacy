@@ -1,25 +1,25 @@
 # 0008. Pendências P1 a P11
 
-- **Situação:** Provisória
+- **Situação:** Confirmada pelo dono do produto em 28/12/2026, exceto P10
 - **Data:** 28/12/2026
 
 ## Decisão
 
-Em 28/12/2026 o dono do produto adotou os padrões da seção 21.B. Cada um precisa de confirmação da área responsável:
+Em 28/12/2026 o dono do produto adotou os padrões da seção 21.B e depois respondeu a cada um:
 
-| Nº | Padrão em uso | Quem confirma |
+| Nº | Decisão | Situação |
 |---|---|---|
-| P1 | Titular sem nome e e-mail | Encarregado |
-| P2 | Departamento vem de grupo do Entra ID | DSI |
-| P3 | Sem avisos por e-mail | Encarregado |
-| P4 | Encarregado aprova risco Alto ou Crítico, com confirmação de identidade e aviso da RAS | Encarregado e GRCI |
-| P5 | Faixas da matriz da seção 12.4 | GRCI |
-| P6 | Revisão em 365 dias | Encarregado |
-| P7 | Revisão antiga da planilha não vale | CGDP |
-| P8 | DPIA do Colaborador visível ao departamento dele. Quem tem mais de um grava o primeiro | Encarregado |
-| P9 | Sem teste de legítimo interesse | Encarregado |
-| P10 | DPIA sem ligação com o inventário | Encarregado |
-| P11 | Trilha por 5 anos, SIEM desligado, registros sem expurgo | DSI e Encarregado |
+| P1 | **Alterada:** a solicitação guarda nome e e-mail do titular ([ADR 0013](0013-contato-do-titular.md)) | Confirmada |
+| P2 | Departamento vem de grupo do Entra ID | Confirmada |
+| P3 | Avisos só dentro do sistema, neste momento | Confirmada |
+| P4 | Encarregado aprova risco Alto ou Crítico, com confirmação de identidade e aviso da RAS | Confirmada |
+| P5 | Faixas da matriz da seção 12.4. Podem mudar pela tela | Confirmada |
+| P6 | Revisão em 365 dias, com intervalo e início do próximo ciclo definidos pela tela ([ADR 0014](0014-ciclo-de-revisao.md)) | Confirmada |
+| P7 | Tudo começa pendente. O CGDP marca como revisada no sistema | Confirmada quanto ao início pendente |
+| P8 | DPIA do Colaborador visível ao departamento dele. Quem tem mais de um grava o primeiro | Confirmada |
+| P9 | Descartado: o sistema não faz teste de legítimo interesse. Ele continua como base legal da LGPD | Confirmada |
+| P10 | DPIA sem ligação com o inventário | Padrão em uso, sem resposta |
+| P11 | Trilha por 5 anos. SIEM: IBM QRadar, com suporte a outros produtos ([ADR 0004](0004-trilha.md)). Registros sem expurgo | Confirmada. Falta o prazo de guarda do contato do titular |
 
 ## Alternativa descartada
 

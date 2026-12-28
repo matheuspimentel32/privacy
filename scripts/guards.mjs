@@ -14,6 +14,7 @@ const LIST = [
   ['origem da requisição', G, "if (unsafe && r.csrf !== 'none')", 'if (false)', 'security root'],
   ['bloqueio da root até concluir', G, "if (st.session.stage !== 'READY')", 'if (false)', 'root security'],
   ['confirmação de identidade', G, 'if (reauth && (', 'if (false && (', 'security admin'],
+  ['limite por endereço', G, "if (!buckets.hit(`ip:", 'if (false && !buckets.hit(`ip:', 'barriers'],
   ['limite de requisições', G, "if (!buckets.hit(`s:", 'if (false && !buckets.hit(`s:', 'barriers'],
   ['SAML: DTD', S, 'if (/<!DOCTYPE|<!ENTITY/i.test(xml))', 'if (false)', 'saml'],
   ['SAML: uma só assertion', S, 'if (list.length !== 1 || list[0]!.parentNode !== root ||', 'if (', 'saml'],
@@ -70,6 +71,19 @@ const LIST = [
   ['logotipo: imagem diferente do anunciado', 'admin/png.ts', 'if (pixels.length !== expected) throw bad();', '', 'brand'],
   ['logotipo: arquivo original descartado', 'admin/png.ts', 'return { body, width, height };', 'return { body: raw, width, height };', 'brand'],
   ['logotipo: confirmação de identidade', 'controllers.ts', "@Put('brand/:slot') @CanEdit('admin') @Reauth()", "@Put('brand/:slot') @CanEdit('admin')", 'brand'],
+  ['titular: nome só para quem responde', 'requests/requests.service.ts', 'holderName: this.canEdit() ? r.holderName : null', 'holderName: r.holderName', 'requests'],
+  ['titular: e-mail só para quem responde', 'requests/requests.service.ts', 'holderEmail: edit ? r.holderEmail : null', 'holderEmail: r.holderEmail', 'requests'],
+  ['titular: nome oculto nas respostas', 'requests/requests.service.ts', "s.replaceAll(r.holderName, '[titular]')", 's', 'requests'],
+  ['titular: trocar o e-mail pede nova confirmação', 'requests/requests.service.ts', '...(reset ? { identityConfirmedAt: null, identityConfirmedBy: null } : {}),', '', 'requests'],
+  ['siem: certificado conferido', 'siem/send.ts', 'rejectUnauthorized: true', 'rejectUnauthorized: false', 'siem'],
+  ['siem: metadados da nuvem', 'siem/send.ts', "['169.254.0.0', 16], ", '', 'siem'],
+  ['siem: IPv4 disfarçado de IPv6', 'siem/send.ts', "(f === 'ipv6' && disguised.check(ip, f))", 'false', 'siem'],
+  ['siem: chave não segue para outro endereço', 'siem/siem.service.ts', 'cur.url === next.url && ', '', 'siem'],
+  ['siem: só liga depois do teste', 'siem/siem.service.ts', 'if (d.enabled) await this.attempt({ ...next, keys });', '', 'siem'],
+  ['siem: uma instância por vez', 'siem/siem.service.ts', '{ leaseUntil: { lt: now } }', '{ id: 1 }', 'siem'],
+  ['siem: quebra de linha no evento', 'siem/format.ts', "[k, flat(String(v))]", '[k, String(v)]', 'siem'],
+  ['siem: confirmação de identidade', 'controllers.ts', "@Put('siem') @HttpCode(204) @CanEdit('admin') @Reauth()", "@Put('siem') @HttpCode(204) @CanEdit('admin')", 'siem'],
+  ['ciclo: data de início respeitada', 'inventory/reader.ts', 'reviewValidUntil(reviewed, p)', "reviewValidUntil(reviewed, { ...p, reviewCycleStart: '' })", 'inventory'],
 ].filter(([n]) => filter.test(n));
 const base = mkdtempSync(join(tmpdir(), 'csd-travas-')); let bad = 0;
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { rmSync(base, { recursive: true, force: true }); process.exit(1); });

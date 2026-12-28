@@ -19,7 +19,7 @@
 - Commits pequenos. Nunca com teste falhando, segredo ou `.env`.
 
 ## Limites de escopo (não implementar)
-- Dados ou documentos de titulares, e-mail ao titular, prestadores de serviço, incidentes, abas Aderência e RACI.
+- Documentos de titulares, envio de e-mail ao titular, teste de legítimo interesse, prestadores de serviço, incidentes, abas Aderência e RACI.
 - Bypass de login ou modo sem autenticação. Em DEV, use o IdP local (`tools/dev-idp`), com uma pessoa por perfil.
 - Logotipo: enviado em Administração, Identidade visual (ADR 0012). Não versionar nem recriar. Sem envio, a tela mostra "CSD BR".
 
@@ -40,7 +40,7 @@
 - Quem envia não aprova. Quem editou por último não revisa. Administrador não revisa nem aprova, mesmo com outro perfil somado.
 - Ninguém altera o próprio perfil, grupo ou conta. O último grupo de administradores não é removido.
 - Risco residual nunca passa do inerente. Sem controle implementado, é igual a ele.
-- Titulares: sem nome, e-mail ou documento. CPF e e-mail são recusados na tela e no servidor.
+- Titulares: nome e e-mail só nos campos próprios, visíveis a quem responde (ADR 0013). Nunca na trilha, nos avisos ou no SIEM. Sem documento. CPF e e-mail nos demais campos são recusados na tela e no servidor.
 - Pessoa vinculada pelo Object ID, nunca pelo e-mail.
 - Trilha sem UPDATE nem DELETE. Ação nova entra em `docs/trilha.md` e tela nova em `e2e/tests/pages.ts`: o teste exige. Nunca registrar senha, código, token, cookie, assertion, segredo ou conteúdo de campo livre.
 - Conta root: única conta local, senha inicial aleatória gerada no servidor (`npm run root:reset -w @csd/api`), troca e TOTP obrigatórios, desligada com o SSO ativo.

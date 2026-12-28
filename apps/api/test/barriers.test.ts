@@ -1,4 +1,5 @@
 import { fold } from '@csd/shared';
+import request from 'supertest';
 import { Reflector } from '@nestjs/core';
 import type { ExecutionContext } from '@nestjs/common';
 import { GROUPS } from '@csd/dev-idp';
@@ -25,6 +26,10 @@ describe('entrada', () => {
   it('limite de requisições por pessoa, sem afetar as demais', async () => {
     const other = await h.login('cgdp'), undo = await security({ requestsPerMinute: 5 }); buckets.clear();
     try { const s: number[] = []; for (let i = 0; i < 7; i++) s.push((await dpo.get('/auth/me')).status); expect(s).toEqual([200, 200, 200, 200, 200, 429, 429]); expect((await other.get('/auth/me')).status).toBe(200); } finally { undo(); }
+  });
+  it('limite de requisições por endereço, mesmo sem sessão', async () => {
+    const undo = await security({ requestsPerMinute: 5 }); buckets.clear();
+    try { const s: number[] = []; for (let i = 0; i < 12; i++) s.push((await request(h.http).get('/api/auth/me')).status); expect(s).toEqual([...Array<number>(10).fill(401), 429, 429]); } finally { undo(); buckets.clear(); }
   });
   it('conta desativada direto no banco perde o acesso na requisição seguinte', async () => {
     const c = await h.login('auditoria'); expect((await c.get('/inventory')).status).toBe(200);

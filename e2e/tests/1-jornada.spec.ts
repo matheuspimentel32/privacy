@@ -158,6 +158,23 @@ test('administrador envia o logotipo: aparece no menu e na entrada, e volta ao t
   await page.getByRole('button', { name: 'Remover logotipo' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Remover logotipo' }).click(); await expect(page.getByText('Logotipo removido.')).toBeVisible(); await expect(page.getByRole('complementary').getByText('CSD BR')).toBeVisible();
 });
 
+test('administrador define o início do próximo ciclo e o destino do SIEM', async ({ page }) => {
+  await login(page, 'admin', '/administracao/configuracoes?aba=deadlines'); await expect(page.getByText('Sem data de ciclo, cada atividade vence no próprio prazo.')).toBeVisible();
+  await page.getByRole('button', { name: 'Confirmar identidade' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Confirmar identidade' }).click(); await page.locator('button[value="admin"]').click(); await expect(page.getByText('Identidade confirmada.')).toBeVisible();
+  const start = new Date(Date.now() + 250 * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); await page.getByLabel(/^Início do próximo ciclo de revisão/).fill(start); await expect(page.getByText('daqui a 250 dias')).toBeVisible();
+  await page.getByRole('button', { name: 'Salvar' }).click(); await expect(page.getByText('Alterações salvas.')).toBeVisible(); await accessible(page, 'prazos'); await fits(page, 'prazos'); if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/prazos.png`, fullPage: true });
+  await page.goto('/administracao/seguranca?aba=siem'); await expect(page.getByText('Desligado', { exact: true })).toBeVisible(); await page.getByLabel(/^Servidor/).fill('localhost'); await page.getByLabel(/^Porta/).fill('9');
+  await page.getByLabel(/^Enviar os eventos a este destino/).check(); await page.getByRole('button', { name: 'Salvar' }).click(); await expect(page.getByText('Não foi possível conectar ao SIEM.')).toBeVisible();
+  for (const [name, field] of [['Splunk', 'Token do HTTP Event Collector'], ['Google SecOps', 'Chave secreta do feed'], ['Outro, por HTTPS', 'Nome do cabeçalho da chave'], ['Outro, por syslog', 'Formato'], ['Microsoft Sentinel', 'Servidor']] as const) { await page.getByLabel(/^Produto/).selectOption({ label: name }); await expect(page.getByLabel(new RegExp(`^${field}`))).toBeVisible(); await accessible(page, name); await fits(page, name); }
+  await page.getByLabel(/^Enviar os eventos a este destino/).uncheck(); await page.getByLabel(/^Servidor/).fill('siem.example.com'); await page.getByRole('button', { name: 'Salvar' }).click(); await expect(page.getByText('Envio ao SIEM atualizado.')).toBeVisible(); await expect(page.getByLabel(/^Produto/)).toHaveValue('SENTINEL'); if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/siem.png`, fullPage: true });
+});
+
+test('quem só consulta não vê o nome nem o e-mail do titular; quem responde corrige o contato', async ({ page, browser }) => {
+  await login(page, 'encarregado', '/titulares/1'); await expect(page.getByText('titular@example.com')).toBeVisible(); await page.getByRole('button', { name: 'Corrigir nome ou e-mail' }).click(); await expect(page.getByText('a identidade precisa ser confirmada de novo.')).toBeVisible();
+  await page.getByRole('dialog').getByLabel(/^Nome do titular/).fill('Titular Corrigido'); await accessible(page, 'corrigir titular'); await page.getByRole('dialog').getByRole('button', { name: 'Salvar' }).click(); await expect(page.getByText('Contato do titular atualizado.')).toBeVisible(); await expect(page.getByText('Titular Corrigido', { exact: true })).toBeVisible(); if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/titular.png`, fullPage: true });
+  const other = await browser.newContext(), c = await other.newPage(); await login(c, 'cgdp', '/titulares'); await expect(c.getByText('Restrito a quem responde')).toBeVisible(); await c.goto('/titulares/1'); await expect(c.getByText('Restrito a quem responde').first()).toBeVisible(); for (const t of [/Titular Corrigido/, /Titular Fictício/]) await expect(c.getByText(t)).toHaveCount(0); await expect(c.getByText('titular@example.com')).toHaveCount(0); await other.close();
+});
+
 test('auditor consulta a trilha, confere a integridade e não edita', async ({ page }) => {
   await login(page, 'auditoria', '/administracao/trilha');
   await page.getByRole('button', { name: 'Conferir integridade' }).click(); await expect(page.getByText('A trilha está íntegra.')).toBeVisible();

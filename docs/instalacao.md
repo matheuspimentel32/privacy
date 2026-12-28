@@ -42,7 +42,8 @@ O sistema não sobe com configuração incompleta ou insegura e informa o nome d
 1. Importar listas e departamentos por CSV.
 2. Vincular os grupos de departamento e os demais perfis.
 3. Preencher Encarregado e substituto.
-4. Enviar o logotipo em Administração, Identidade visual.
+4. Enviar o logotipo e o símbolo em Administração, Identidade visual.
+   Definir o início do próximo ciclo de revisão em Configurações, Prazos de revisão, e o destino do SIEM em Segurança, Envio ao SIEM.
 5. Uma pessoa autorizada importa o inventário real, no ambiente autorizado.
 
 ## Emergência: SSO fora do ar
@@ -52,4 +53,4 @@ Definir `BREAKGLASS_ENABLED=true` e `BREAKGLASS_ADR_REF` com a ADR que autoriza,
 Colocar a nova na frente: `k2:<nova>,k1:<antiga>`. A primeira cifra; as demais só decifram. Antes de retirar a antiga: refazer o cadastro da root (`root-reset.js`), que regrava o segredo do autenticador, e gerar novas cópias, porque as assinadas pela chave antiga deixam de ser aceitas.
 
 ## Voltar uma versão
-Subir a imagem anterior. As migrations `0001` e `0002` criam a estrutura; a volta delas é restaurar o backup do banco. As `0003` e `0004` têm `down.sql`. A volta da `0003` perde código HTTP, versão e servidor dos eventos, que deixam de conferir na cadeia: exporte a trilha antes. A volta da `0004` apaga o logotipo.
+Subir a imagem anterior. As migrations `0001` e `0002` criam a estrutura; a volta delas é restaurar o backup do banco. As `0003` e `0004` têm `down.sql`. A volta da `0003` perde código HTTP, versão e servidor dos eventos, que deixam de conferir na cadeia: exporte a trilha antes. A volta da `0004` apaga o logotipo. As `0005`, `0006` e `0007` também têm `down.sql`: a volta apaga, nesta ordem, nome e e-mail dos titulares, o símbolo e o destino do SIEM. A cópia em JSON feita antes da `0005` não é aceita depois dela.
