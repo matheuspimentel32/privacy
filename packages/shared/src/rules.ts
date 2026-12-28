@@ -1,0 +1,67 @@
+import { FIELDS, STEP_COUNT, type ActivityDisplayStatus, type ActivityStatus, type FieldModule } from './constants.js';
+import { addDays, daysBetween } from './dates.js';
+import { isPosition, residualAllowed } from './risk.js';
+import type { ActivityInput, CustomValues, DpiaInput } from './schemas.js';
+
+export interface FieldSetting { visible: boolean; required: boolean; label: string | null; help: string | null }
+export interface CustomFieldDef { id: number; module: FieldModule; step: number; name: string; type: 'TEXT' | 'SINGLE' | 'MULTI'; required: boolean; active: boolean }
+export interface FormConfig { fields: Record<string, FieldSetting>; custom: CustomFieldDef[] }
+export interface Missing { step: number; field: string; code: 'REQUIRED' | 'TOO_SHORT' | 'INVALID' }
+
+const empty = (v: unknown): boolean => v === null || v === undefined || (typeof v === 'string' ? !v.trim() : Array.isArray(v) && !v.length);
+export function defaultFields(module: FieldModule): Record<string, FieldSetting> {
+  return Object.fromEntries(FIELDS[module].map((d) => [d.key, { visible: true, required: d.required, label: null, help: null }]));
+}
+const mustFill = (cfg: FormConfig, key: string): boolean => { const c = cfg.fields[key]; return !!c && c.visible && c.required; };
+function customMissing(cfg: FormConfig, custom: CustomValues): Missing[] {
+  return cfg.custom.filter((c) => c.active && c.required && empty(custom[String(c.id)])).map((c) => ({ step: c.step, field: `custom:${c.id}`, code: 'REQUIRED' }));
+}
+
+/** Pendências da ficha de atividade (seção 10.2). As mesmas regras valem na tela e no servidor. */
+export function activityMissing(a: ActivityInput, cfg: FormConfig): Missing[] {
+  const o = a.options, has = o.personalData.length + o.sensitiveData.length > 0;
+  const out: Missing[] = [];
+  const need = (field: string, bad: boolean) => { if (bad) out.push({ step: FIELDS.inventory.find((x) => x.key === field)?.step ?? -1, field, code: 'REQUIRED' }); };
+  need('name', empty(a.name)); need('description', empty(a.description));
+  need('personalData', !has && !a.noPersonalData);
+  if (has && a.noPersonalData) out.push({ step: 0, field: 'personalData', code: 'INVALID' });
+  const scalars: Record<string, unknown> = { role: a.role, essential: a.essential, disposal: a.disposal, encryption: a.encryption, dpiaNeed: a.dpiaNeed };
+  const skip = new Set(['name', 'description', 'personalData', 'nonEssentialReasons', 'nonEssentialData']);
+  for (const d of FIELDS.inventory) {
+    if (skip.has(d.key) || !mustFill(cfg, d.key)) continue;
+    // Sem dados pessoais, os campos sobre o tratamento não se aplicam.
+    if (!has && a.noPersonalData) continue;
+    need(d.key, d.key in scalars ? empty(scalars[d.key]) : empty(o[d.key as keyof typeof o]));
+  }
+  if (a.essential === false && has) {
+    need('nonEssentialReasons', cfg.fields.nonEssentialReasons?.visible !== false && !o.nonEssentialReasons.length);
+    need('nonEssentialData', mustFill(cfg, 'nonEssentialData') && !o.nonEssentialData.length);
+  }
+  return [...out, ...customMissing(cfg, a.custom)];
+}
+
+/** Pendências do DPIA por etapa (seção 12.2). */
+export function dpiaMissing(d: DpiaInput, cfg: FormConfig, todayDay: string): Missing[] {
+  const o = d.options, out: Missing[] = [];
+  const step = (k: string) => FIELDS.dpia.find((x) => x.key === k)?.step ?? 0;
+  const add = (field: string, code: Missing['code'] = 'REQUIRED') => out.push({ step: step(field), field, code });
+  if (empty(d.processName)) add('processName');
+  if (empty(d.activityName)) add('activityName');
+  if (empty(d.startDate)) add('startDate'); else if (d.startDate > todayDay) add('startDate', 'INVALID');
+  if (mustFill(cfg, 'personalData') && !o.personalData.length && !o.sensitiveData.length) add('personalData');
+  const scalars: Record<string, unknown> = { role: d.role, internationalTransfer: d.internationalTransfer, allDataNecessary: d.allDataNecessary };
+  const done = new Set(['processName', 'activityName', 'startDate', 'personalData', 'inherentRisk', 'residualRisk', 'justification']);
+  for (const def of FIELDS.dpia) {
+    if (done.has(def.key) || !mustFill(cfg, def.key)) continue;
+    if (def.key in scalars ? empty(scalars[def.key]) : empty(o[def.key as keyof typeof o])) add(def.key);
+  }
+  if (!isPosition(d.inherent)) add('inherentRisk');
+  if (o.controls.some((c) => o.plannedControls.some((p) => ('id' in c && 'id' in p ? c.id === p.id : 'text' in c && 'text' in p && c.text.toLowerCase() === p.text.toLowerCase())))) add('plannedControls', 'INVALID');
+  if (!isPosition(d.residual)) add('residualRisk'); else if (!residualAllowed(d.inherent, o.controls.length, d.residual)) add('residualRisk', 'INVALID');
+  if (d.justification.trim().length < 20) add('justification', 'TOO_SHORT');
+  return [...out, ...customMissing(cfg, d.custom)].filter((m) => m.step < STEP_COUNT.dpia);
+}
+
+export function activityDisplayStatus(status: ActivityStatus, reviewedDay: string | null, todayDay: string, validityDays: number): ActivityDisplayStatus {
+  return status === 'REVIEWED' && reviewedDay && daysBetween(todayDay, addDays(reviewedDay, validityDays)) < 0 ? 'EXPIRED' : status;
+}

@@ -1,0 +1,16 @@
+export const TIME_ZONE = 'America/Sao_Paulo';
+const DAY = 86_400_000;
+/** Data de calendário (AAAA-MM-DD) em São Paulo. */
+export function today(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+export const toDay = (d: Date): string => d.toISOString().slice(0, 10);
+export const fromDay = (s: string): Date => new Date(`${s}T00:00:00.000Z`);
+export const addDays = (s: string, n: number): string => toDay(new Date(fromDay(s).getTime() + n * DAY));
+export const daysBetween = (from: string, to: string): number => Math.round((fromDay(to).getTime() - fromDay(from).getTime()) / DAY);
+export function isDay(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && toDay(d) === s;
+}
+export const formatDay = (s: string | null | undefined): string => (s ? s.slice(0, 10).split('-').reverse().join('/') : '—');

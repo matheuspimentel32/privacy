@@ -1,0 +1,41 @@
+{
+  "name": "csd-privacy",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web",
+    "tools/dev-idp",
+    "e2e"
+  ],
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "node scripts/dev.mjs",
+    "db:migrate": "npm run migrate -w @csd/api",
+    "build": "npm run build -w @csd/shared && npm run build -w @csd/api && npm run build -w @csd/web",
+    "typecheck": "npm run build -w @csd/shared && node scripts/parallel.mjs \"npm run typecheck -w @csd/api\" \"npm run typecheck -w @csd/web\" \"npm run typecheck -w @csd/dev-idp\" \"npm run typecheck -w @csd/e2e\"",
+    "lint": "eslint . --max-warnings 0",
+    "test": "node scripts/parallel.mjs \"npm run test -w @csd/shared\" \"npm run test -w @csd/api\" \"npm run test -w @csd/web\"",
+    "e2e": "npm run e2e -w @csd/e2e",
+    "audit:deps": "npm audit --audit-level=high"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-security": "4.2.1",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "effect": "3.22.6",
+    "mysql2": "3.26.6"
+  }
+}

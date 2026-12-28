@@ -1,0 +1,188 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { toCsv } from '@csd/shared';
+import { COLUMNS } from '../src/inventory/csv.js';
+import { type Client, createHarness, dep, type Harness, kit } from './harness.js';
+
+let h: Harness, k: Awaited<ReturnType<typeof kit>>, A = 0, B = 0, cgdp: Client, dpo: Client, a: Client, b: Client, admin: Client;
+beforeAll(async () => {
+  h = await createHarness(); k = await kit(h); A = await dep(h, 'A'); B = await dep(h, 'B');
+  [cgdp, dpo, a, b, admin] = await Promise.all([h.login('cgdp'), h.login('encarregado'), h.login('colaborador-a'), h.login('colaborador-b'), h.login('admin')]) as [Client, Client, Client, Client, Client];
+});
+afterAll(() => h.close());
+let n = 0;
+const create = async (c: Client, d: number, o: Record<string, unknown> = {}, opt: Record<string, unknown> = {}): Promise<number> => { const r = await c.post('/inventory/activities', k.activity(d, { name: `Atividade ${++n}`, ...o }, opt)); expect(r.body, JSON.stringify(r.body)).toHaveProperty('id'); return r.body.id as number; };
+const file = (...rows: Partial<Record<(typeof COLUMNS)[number], string>>[]) => toCsv([[...COLUMNS], ...rows.map((r) => COLUMNS.map((c) => r[c] ?? ''))]);
+const full = { Papel: 'Controlador', Finalidade: 'Finalidade A', 'Dados pessoais': 'Dado A', Titulares: 'Titular A', 'Base legal': 'Base A', Essencial: 'Sim', Descrição: 'Texto' };
+
+describe('cadastro', () => {
+  it('grava em maiúsculas, como pendente de revisão', async () => {
+    const id = await create(cgdp, A, { name: 'folha de pagamento' }), d = (await cgdp.get(`/inventory/activities/${id}`)).body;
+    expect(d).toMatchObject({ name: 'FOLHA DE PAGAMENTO', status: 'PENDING' });
+  });
+  it('recusa ficha incompleta, dizendo o que falta', async () => {
+    const r = await cgdp.post('/inventory/activities', k.activity(A, { name: 'X', role: null, essential: null }, { subjects: [], legalBases: [], purposes: [] }));
+    expect(r.status).toBe(422); expect(r.body.details.map((x: { field: string }) => x.field).sort()).toEqual(['essential', 'legalBases', 'purposes', 'role', 'subjects']);
+  });
+  it('aceita atividade que não trata dados pessoais, mas não junto com dados', async () => {
+    const none = { personalData: [], subjects: [], purposes: [], legalBases: [], systems: [] };
+    await create(cgdp, A, { noPersonalData: true, role: null, essential: null }, none);
+    expect((await cgdp.post('/inventory/activities', k.activity(A, { name: 'Y', noPersonalData: true }))).status).toBe(422);
+  });
+  it('não essencial exige justificativa', async () => {
+    expect((await cgdp.post('/inventory/activities', k.activity(A, { name: 'Z', essential: false }))).status).toBe(422);
+    await create(cgdp, A, { essential: false }, { nonEssentialReasons: k.ref(k.ids.reason) });
+  });
+  it('item digitado entra como sugestão, sem virar oficial', async () => {
+    await create(cgdp, A, {}, { systems: [{ text: 'Sistema Novo' }] });
+    expect(await h.c.optionItem.findFirst({ where: { name: 'Sistema Novo' } })).toMatchObject({ status: 'SUGGESTED' });
+    expect((await cgdp.get('/inventory/form')).body.lists.systems.map((x: { name: string }) => x.name)).not.toContain('Sistema Novo');
+  });
+  it('recusa campo desconhecido, item de outra lista e id inválido', async () => {
+    expect((await cgdp.post('/inventory/activities', { ...k.activity(A), status: 'REVIEWED' })).status).toBe(422);
+    expect((await cgdp.post('/inventory/activities', k.activity(A, { name: 'W' }, { systems: k.ref(k.ids.cpf) }))).status).toBe(422);
+    expect((await cgdp.get("/inventory/activities/1'%20OR%201=1")).status).toBe(422);
+  });
+  it('duplo clique com a mesma chave grava uma vez', async () => {
+    const body = k.activity(A, { name: 'Única' }), r = await Promise.all([1, 2, 3].map(() => cgdp.post('/inventory/activities', body).set('Idempotency-Key', 'chave-repetida-1')));
+    expect(new Set(r.map((x) => x.body.id)).size).toBe(1);
+  });
+  it('duas edições ao mesmo tempo: a segunda recebe conflito', async () => {
+    const id = await create(cgdp, A), { version, processId } = (await cgdp.get(`/inventory/activities/${id}`)).body;
+    const r = await Promise.all([cgdp, dpo].map((c, i) => c.put(`/inventory/activities/${id}`, k.activity(A, { description: `d${i}`, version, process: { id: processId }, name: `Conflito ${id}` }))));
+    expect(r.map((x) => x.status).sort()).toEqual([200, 409]);
+  });
+});
+
+describe('revisão do CGDP', () => {
+  it('quem editou por último não revisa, e a tentativa fica na trilha', async () => {
+    const id = await create(cgdp, A), r = await cgdp.post(`/inventory/activities/${id}/review`, { action: 'confirm', version: 0 });
+    expect(r.body.code).toBe('SELF_REVIEW');
+    expect(await h.c.auditEvent.count({ where: { entityId: String(id), result: 'denied' } })).toBe(1);
+  });
+  it('confirma, e a edição volta para pendente', async () => {
+    const id = await create(cgdp, A);
+    expect((await dpo.post(`/inventory/activities/${id}/review`, { action: 'confirm', version: 0 })).status).toBe(200);
+    const d = (await dpo.get(`/inventory/activities/${id}`)).body;
+    expect(d.status).toBe('REVIEWED');
+    expect((await cgdp.put(`/inventory/activities/${id}`, k.activity(A, { name: d.name, description: 'nova', version: d.version, process: { id: d.processId } }))).status).toBe(200);
+    expect((await dpo.get(`/inventory/activities/${id}`)).body.status).toBe('PENDING');
+  });
+  it('devolver exige observação', async () => {
+    const id = await create(cgdp, A);
+    expect((await dpo.post(`/inventory/activities/${id}/review`, { action: 'return', version: 0 })).status).toBe(422);
+    expect((await dpo.post(`/inventory/activities/${id}/review`, { action: 'return', note: 'Confirmar a base legal', version: 0 })).status).toBe(200);
+    expect((await dpo.get(`/inventory/activities/${id}`)).body.status).toBe('RETURNED');
+  });
+  it('duas decisões simultâneas: só uma vale', async () => {
+    const id = await create(a, A), r = await Promise.all([cgdp, dpo].map((c) => c.post(`/inventory/activities/${id}/review`, { action: 'confirm', version: 0 })));
+    expect(r.filter((x) => x.status === 200).length).toBe(1);
+  });
+  it('administrador e colaborador não revisam', async () => {
+    const id = await create(cgdp, A);
+    for (const c of [admin, a]) expect((await c.post(`/inventory/activities/${id}/review`, { action: 'confirm', version: 0 })).status).toBe(404);
+  });
+  it('vence após a validade', async () => {
+    const id = await create(cgdp, A); await dpo.post(`/inventory/activities/${id}/review`, { action: 'confirm', version: 0 });
+    await h.c.activity.update({ where: { id }, data: { reviewedAt: new Date(Date.now() - 366 * 86_400_000) } });
+    expect((await dpo.get(`/inventory/activities/${id}`)).body.displayStatus).toBe('EXPIRED');
+  });
+});
+
+describe('separação entre departamentos', () => {
+  let idB = 0; const secret = 'SEGREDO DO B';
+  beforeAll(async () => { idB = await create(b, B, { name: secret, process: { name: 'Processo do B' } }, { systems: k.ref(k.ids.sysB) }); });
+  it('colaborador A não vê B em lista, busca, totais, consulta, painel nem avisos', async () => {
+    for (const u of ['/inventory', `/inventory?q=${encodeURIComponent('segredo')}`, '/inventory/form', '/lookup?dimension=systems', '/notifications', `/lookup?dimension=systems&itemId=${k.ids.sysB}`]) {
+      const r = await a.get(u); expect(r.status, u).toBe(200); expect(r.text, u).not.toContain(secret); expect(r.text, u).not.toContain('Departamento B');
+    }
+    const seen = (await a.get('/inventory/totals')).body.total;
+    expect(seen).toBe(await h.c.activity.count({ where: { process: { departmentId: A } } }));
+    expect((await a.get('/dashboard')).status).toBe(404);
+  });
+  it('404 igual ao de registro inexistente', async () => {
+    const x = await a.get(`/inventory/activities/${idB}`), y = await a.get('/inventory/activities/999999');
+    expect([x.status, x.body.code]).toEqual([y.status, y.body.code]); expect(x.status).toBe(404);
+  });
+  it('não edita, não cria nem move para B', async () => {
+    expect((await a.put(`/inventory/activities/${idB}`, k.activity(B, { version: 0 }))).status).toBe(404);
+    expect((await a.post('/inventory/activities', k.activity(B))).status).toBeGreaterThanOrEqual(404);
+    const own = await create(a, A), d = (await a.get(`/inventory/activities/${own}`)).body, moved = await a.put(`/inventory/activities/${own}`, k.activity(B, { version: d.version, process: { id: d.processId } }));
+    expect(moved.status).toBe(422); expect(moved.body.details).toEqual([{ field: 'departmentId', code: 'INVALID' }]);
+    expect((await h.c.activity.findUniqueOrThrow({ where: { id: own }, include: { process: true } })).process.departmentId).toBe(A);
+  });
+  it('quem alcança todos os departamentos move o processo inteiro', async () => {
+    const id = await create(cgdp, A, { process: { name: 'A mover' } }), other = await create(cgdp, A, { process: { name: 'A mover' } }), d = (await cgdp.get(`/inventory/activities/${id}`)).body;
+    expect((await cgdp.put(`/inventory/activities/${id}`, k.activity(B, { name: d.name, version: d.version, process: { id: d.processId } }))).status).toBe(200);
+    expect((await cgdp.get(`/inventory/activities/${other}`)).body.departmentId).toBe(B);
+  });
+  it('não usa processo de B pelo id', async () => {
+    const p = await h.c.process.findFirstOrThrow({ where: { departmentId: B } });
+    expect((await a.post('/inventory/activities', k.activity(A, { name: 'Q', process: { id: p.id } }))).status).toBeGreaterThanOrEqual(400);
+  });
+  it('não exporta', async () => expect((await a.post('/inventory/export/csv')).status).toBe(404));
+  it('importa só para o próprio departamento', async () => {
+    const r = await a.csv('/inventory/import/preview', file({ Departamento: 'Departamento B', Processo: 'P', Atividade: 'I', ...full }, { ID: String(idB), Departamento: 'Departamento B', Processo: 'Processo do B', Atividade: secret, Descrição: 'x' }));
+    expect(r.body.created + r.body.updated).toBe(0); expect(r.body.errors.length).toBe(2);
+  });
+});
+
+describe('importação', () => {
+  const row = { Departamento: 'Departamento A', Processo: 'Importado', Atividade: 'Linha 1', ...full };
+  it('a prévia não grava; a confirmação grava tudo de uma vez', async () => {
+    const f = file(row, { ...row, Atividade: 'Linha 2', Sistemas: 'Sistema A; Sistema Importado' }, { ...row, Atividade: 'Linha 3', Departamento: 'Inexistente' }, { ...row, Atividade: 'Linha 1' });
+    const before = await h.c.activity.count(), p = await cgdp.csv('/inventory/import/preview', f);
+    expect(p.body).toMatchObject({ created: 2, updated: 0 }); expect(p.body.errors.map((e: { line: number; code: string }) => [e.line, e.code])).toEqual([[4, 'DEPARTMENT_UNKNOWN'], [5, 'ROW_REPEATED']]);
+    expect(await h.c.activity.count()).toBe(before);
+    expect((await cgdp.csv(`/inventory/import/confirm?digest=${p.body.digest}`, f)).status).toBe(200);
+    expect(await h.c.activity.count()).toBe(before + 2);
+    expect(await h.c.optionItem.findFirst({ where: { name: 'Sistema Importado' } })).toMatchObject({ status: 'SUGGESTED' });
+  });
+  it('célula vazia mantém o valor; situação do arquivo é ignorada', async () => {
+    const f = file({ Departamento: 'Departamento A', Processo: 'Importado', Atividade: 'Linha 1', Descrição: 'Descrição nova', Situação: 'Revisado pelo CGDP' }), p = await cgdp.csv('/inventory/import/preview', f);
+    expect(p.body).toMatchObject({ created: 0, updated: 1, errors: [] });
+    await cgdp.csv(`/inventory/import/confirm?digest=${p.body.digest}`, f);
+    const x = await h.c.activity.findFirstOrThrow({ where: { name: 'LINHA 1' }, include: { options: true } });
+    expect(x).toMatchObject({ description: 'Descrição nova', status: 'PENDING' }); expect(x.options.length).toBeGreaterThan(3);
+  });
+  it('arquivo exportado volta sem mudança', async () => {
+    const e = await dpo.post('/inventory/export/csv'), out = await dpo.get(`/exports/${e.body.id}/file`).buffer(true).parse((r, cb) => { const c: Buffer[] = []; r.on('data', (d: Buffer) => c.push(d)); r.on('end', () => cb(null, Buffer.concat(c))); });
+    const p = await dpo.csv('/inventory/import/preview', out.body as Buffer);
+    expect(p.body).toMatchObject({ created: 0, updated: 0, errors: [] }); expect(p.body.unchanged).toBe(await h.c.activity.count());
+  });
+  it('recusa se os dados mudaram depois da prévia', async () => {
+    const f = file({ ...row, Descrição: 'Outra' }), p = await cgdp.csv('/inventory/import/preview', f);
+    await h.c.activity.updateMany({ where: { name: 'LINHA 1' }, data: { version: { increment: 1 } } });
+    expect((await cgdp.csv(`/inventory/import/confirm?digest=${p.body.digest}`, f)).body.code).toBe('IMPORT_CHANGED');
+  });
+  it('lê Windows-1252 com vírgula', async () => {
+    const p = await cgdp.csv('/inventory/import/preview', Buffer.from('Departamento,Processo,Atividade,Descrição\r\nDepartamento A,Importado,Linha 1,Ação e coração\r\n', 'latin1'));
+    expect(p.body).toMatchObject({ updated: 1, errors: [] });
+  });
+  it.each([['vazio', ''], ['sem colunas', 'a;b\n1;2'], ['aspas abertas', 'Departamento;Processo;Atividade\n"x;y;z'], ['linhas demais', `Departamento;Processo;Atividade\n${'a;b;c\n'.repeat(2001)}`]])('recusa arquivo %s', async (_n, f) => { const r = await cgdp.csv('/inventory/import/preview', f || ' '); expect(r.status).toBe(422); expect(r.body.code).toMatch(/^CSV_/); });
+  it('recusa arquivo grande', async () => expect((await cgdp.csv('/inventory/import/preview', 'x'.repeat(2_200_000))).status).toBe(413));
+  it('neutraliza fórmula na exportação e desfaz na volta', async () => {
+    const id = await create(cgdp, A, { description: '=HYPERLINK("http://mal.example")' }), e = await dpo.post(`/inventory/activities/${id}/export/csv`), t = [...h.files.entries()].find(([x]) => x.endsWith(e.body.id))![1].toString('utf8');
+    expect(t.charCodeAt(0)).toBe(0xfeff); expect(t).not.toMatch(/[;"]=HYPERLINK/); expect(t).toContain("'=HYPERLINK");
+    expect((await dpo.csv('/inventory/import/preview', t)).body.unchanged).toBe(1);
+  });
+  it('gera PDF', async () => { const e = await dpo.post('/inventory/export/pdf'); expect([...h.files.entries()].find(([x]) => x.endsWith(e.body.id))![1].subarray(0, 5).toString()).toBe('%PDF-'); });
+  it('só quem pediu baixa o arquivo', async () => { const e = await dpo.post('/inventory/export/csv'); expect((await cgdp.get(`/exports/${e.body.id}/file`)).status).toBe(404); expect((await cgdp.get(`/exports/${e.body.id}`)).status).toBe(404); });
+});
+
+describe('consulta de dados', () => {
+  it('totais iguais aos do inventário, em todas as dimensões', async () => {
+    for (const d of ['personalData', 'sensitiveData', 'systems', 'legalBases', 'sources', 'subjects', 'sharing']) {
+      const r = (await dpo.get(`/lookup?dimension=${d}`)).body, real = (await h.c.activityOption.findMany({ where: { field: d }, distinct: ['activityId'] })).length;
+      expect(r.total, d).toBe(real);
+      for (const v of r.values as { id: number; count: number }[]) expect(v.count).toBe(await h.c.activityOption.count({ where: { field: d, itemId: v.id } }));
+    }
+  });
+  it('avisa sobre legítimo interesse com dado sensível', async () => {
+    await create(cgdp, A, {}, { legalBases: k.ref(k.ids.legit), sensitiveData: k.ref(k.ids.health) });
+    expect((await dpo.get(`/lookup?dimension=legalBases&itemId=${k.ids.legit}`)).body.sensitiveWithLegitimateInterest).toBe(1);
+  });
+  it('exporta todos os registros do filtro', async () => {
+    const e = await dpo.post(`/lookup/export/csv?dimension=systems&itemId=${k.ids.sysA}`), t = [...h.files.entries()].find(([x]) => x.endsWith(e.body.id))![1].toString('utf8');
+    expect(t.trim().split('\r\n').length - 1).toBe(await h.c.activityOption.count({ where: { field: 'systems', itemId: k.ids.sysA } }));
+  });
+});

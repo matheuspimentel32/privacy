@@ -1,0 +1,553 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model AppUser {
+  id          Int       @id @default(autoincrement())
+  objectId    String?   @unique @map("object_id")
+  name        String?
+  email       String?
+  active      Boolean   @default(true)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  lastLoginAt DateTime? @map("last_login_at") @db.Timestamptz(3)
+  version     Int       @default(0)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sessions    Session[]
+
+  @@map("app_user")
+}
+
+model Session {
+  /// SHA-256 do identificador. O valor real só existe no cookie.
+  id           String    @id
+  userId       Int?      @map("user_id")
+  kind         String
+  csrfToken    String    @map("csrf_token")
+  groups       String[]
+  nameId       String?   @map("name_id")
+  sessionIndex String?   @map("session_index")
+  /// Conta root: PASSWORD, TOTP ou READY.
+  stage        String    @default("READY")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt   DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  validatedAt  DateTime  @default(now()) @map("validated_at") @db.Timestamptz(3)
+  reauthAt     DateTime? @map("reauth_at") @db.Timestamptz(3)
+  user         AppUser?  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model SamlRequest {
+  id          String    @id
+  /// SHA-256 do cookie temporário que amarra o pedido ao navegador.
+  browserHash String    @map("browser_hash")
+  purpose     String
+  returnTo    String    @map("return_to")
+  sessionId   String?   @map("session_id")
+  configId    Int       @map("config_id")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt      DateTime? @map("used_at") @db.Timestamptz(3)
+
+  @@map("saml_request")
+}
+
+model SamlAssertion {
+  id        String   @id
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@map("saml_assertion")
+}
+
+model RootAccount {
+  id           Int       @id @default(1)
+  passwordHash String    @map("password_hash")
+  mustChange   Boolean   @default(true) @map("must_change")
+  totpSecret   String?   @map("totp_secret")
+  totpLastStep BigInt?   @map("totp_last_step")
+  failures     Int       @default(0)
+  lockedUntil  DateTime? @map("locked_until") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("root_account")
+}
+
+model SsoConfig {
+  id           Int       @id @default(autoincrement())
+  /// DRAFT, ACTIVE ou ARCHIVED.
+  status       String    @default("DRAFT")
+  metadataUrl  String    @default("") @map("metadata_url")
+  idpIssuer    String    @map("idp_issuer")
+  loginUrl     String    @map("login_url")
+  logoutUrl    String    @default("") @map("logout_url")
+  tenantId     String    @map("tenant_id")
+  certificates String[]
+  claims       Json
+  testedAt     DateTime? @map("tested_at") @db.Timestamptz(3)
+  activatedAt  DateTime? @map("activated_at") @db.Timestamptz(3)
+  updatedBy    Int?      @map("updated_by")
+  version      Int       @default(0)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("sso_config")
+}
+
+model Role {
+  id               Int              @id @default(autoincrement())
+  key              String?          @unique
+  name             String           @unique
+  departmentScoped Boolean          @default(false) @map("department_scoped")
+  reviewInventory  Boolean          @default(false) @map("review_inventory")
+  approveDpia      Boolean          @default(false) @map("approve_dpia")
+  export           Boolean          @default(false)
+  version          Int              @default(0)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedBy        Int?             @map("updated_by")
+  permissions      RolePermission[]
+  groups           GroupRole[]
+
+  @@map("role")
+}
+
+model RolePermission {
+  roleId Int    @map("role_id")
+  module String
+  level  Int
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, module])
+  @@map("role_permission")
+}
+
+model GroupRole {
+  objectId  String   @id @map("object_id")
+  name      String
+  roleId    Int      @map("role_id")
+  updatedBy Int?     @map("updated_by")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  role      Role     @relation(fields: [roleId], references: [id])
+
+  @@map("group_role")
+}
+
+model GroupDepartment {
+  objectId     String     @id @map("object_id")
+  name         String
+  departmentId Int        @map("department_id")
+  updatedBy    Int?       @map("updated_by")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  department   Department @relation(fields: [departmentId], references: [id])
+
+  @@map("group_department")
+}
+
+model Parameter {
+  key       String   @id
+  value     Json
+  version   Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedBy Int?     @map("updated_by")
+
+  @@map("parameter")
+}
+
+model Department {
+  id        Int               @id @default(autoincrement())
+  name      String
+  nameKey   String            @unique @map("name_key")
+  version   Int               @default(0)
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedBy Int?              @map("updated_by")
+  processes Process[]
+  groups    GroupDepartment[]
+  dpias     Dpia[]
+
+  @@map("department")
+}
+
+model Process {
+  id           Int        @id @default(autoincrement())
+  departmentId Int        @map("department_id")
+  name         String
+  nameKey      String     @map("name_key")
+  version      Int        @default(0)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedBy    Int?       @map("updated_by")
+  department   Department @relation(fields: [departmentId], references: [id])
+  activities   Activity[]
+
+  @@unique([departmentId, nameKey])
+  @@map("process")
+}
+
+model Activity {
+  id             Int              @id @default(autoincrement())
+  processId      Int              @map("process_id")
+  name           String
+  nameKey        String           @map("name_key")
+  description    String
+  noPersonalData Boolean          @default(false) @map("no_personal_data")
+  role           String?
+  essential      Boolean?
+  disposal       Boolean?
+  encryption     Boolean?
+  dpiaNeed       String           @default("TO_ASSESS") @map("dpia_need")
+  status         String           @default("PENDING")
+  editedBy       Int?             @map("edited_by")
+  editedAt       DateTime         @default(now()) @map("edited_at") @db.Timestamptz(3)
+  reviewedAt     DateTime?        @map("reviewed_at") @db.Timestamptz(3)
+  version        Int              @default(0)
+  createdBy      Int?             @map("created_by")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  process        Process          @relation(fields: [processId], references: [id])
+  options        ActivityOption[]
+  reviews        ActivityReview[]
+
+  @@unique([processId, nameKey])
+  @@index([status])
+  @@map("activity")
+}
+
+model ActivityOption {
+  activityId Int        @map("activity_id")
+  field      String
+  itemId     Int        @map("item_id")
+  position   Int        @default(0)
+  activity   Activity   @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  item       OptionItem @relation(fields: [itemId], references: [id])
+
+  @@id([activityId, field, itemId])
+  @@index([itemId])
+  @@map("activity_option")
+}
+
+/// Histórico da atividade: envio, importação, confirmação e devolução.
+model ActivityReview {
+  id         Int      @id @default(autoincrement())
+  activityId Int      @map("activity_id")
+  decision   String
+  note       String   @default("")
+  actorId    Int?     @map("actor_id")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([activityId])
+  @@map("activity_review")
+}
+
+model OptionList {
+  key   String       @id
+  items OptionItem[]
+
+  @@map("option_list")
+}
+
+model OptionItem {
+  id                   Int              @id @default(autoincrement())
+  listKey              String           @map("list_key")
+  name                 String
+  nameKey              String           @map("name_key")
+  description          String           @default("")
+  descriptionSensitive String           @default("") @map("description_sensitive")
+  active               Boolean          @default(true)
+  /// OFFICIAL ou SUGGESTED.
+  status               String           @default("OFFICIAL")
+  position             Int              @default(0)
+  appliesCommon        Boolean          @default(false) @map("applies_common")
+  appliesSensitive     Boolean          @default(false) @map("applies_sensitive")
+  marker               String?          @unique
+  version              Int              @default(0)
+  createdBy            Int?             @map("created_by")
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedBy            Int?             @map("updated_by")
+  list                 OptionList       @relation(fields: [listKey], references: [key])
+  activityOptions      ActivityOption[]
+  dpiaOptions          DpiaOption[]
+  customValues         CustomValue[]
+  requestLinks         SubjectRequest[] @relation("link")
+  requestNatures       SubjectRequest[] @relation("nature")
+  requestChannels      SubjectRequest[] @relation("channel")
+
+  @@unique([listKey, nameKey])
+  @@map("option_item")
+}
+
+model Dpia {
+  id                    Int            @id @default(autoincrement())
+  /// Reavaliações compartilham a série. `current` marca a versão mais recente.
+  seriesId              Int            @map("series_id")
+  revision              Int            @default(1)
+  current               Boolean        @default(true)
+  processName           String         @map("process_name")
+  activityName          String         @map("activity_name")
+  startDate             DateTime       @map("start_date") @db.Date
+  /// Departamento de quem cadastrou (P8).
+  departmentId          Int?           @map("department_id")
+  role                  String?
+  internationalTransfer Boolean?       @map("international_transfer")
+  allDataNecessary      Boolean?       @map("all_data_necessary")
+  inherentP             Int            @map("inherent_p")
+  inherentI             Int            @map("inherent_i")
+  residualP             Int            @map("residual_p")
+  residualI             Int            @map("residual_i")
+  justification         String
+  status                String         @default("PENDING")
+  submittedBy           Int?           @map("submitted_by")
+  submittedAt           DateTime       @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  approvedAt            DateTime?      @map("approved_at") @db.Timestamptz(3)
+  version               Int            @default(0)
+  createdBy             Int?           @map("created_by")
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  department            Department?    @relation(fields: [departmentId], references: [id])
+  options               DpiaOption[]
+  decisions             DpiaDecision[]
+
+  @@unique([seriesId, revision])
+  @@index([current, status])
+  @@map("dpia")
+}
+
+model DpiaOption {
+  dpiaId   Int        @map("dpia_id")
+  field    String
+  itemId   Int        @map("item_id")
+  position Int        @default(0)
+  dpia     Dpia       @relation(fields: [dpiaId], references: [id], onDelete: Cascade)
+  item     OptionItem @relation(fields: [itemId], references: [id])
+
+  @@id([dpiaId, field, itemId])
+  @@index([itemId])
+  @@map("dpia_option")
+}
+
+/// Envio e decisões. Na aprovação guarda nível, posição e versão da matriz.
+model DpiaDecision {
+  id            Int                @id @default(autoincrement())
+  dpiaId        Int                @map("dpia_id")
+  /// SUBMITTED, APPROVED, ADJUSTED ou RETURNED.
+  decision      String
+  opinion       String             @default("")
+  actorId       Int?               @map("actor_id")
+  bySubstitute  Boolean            @default(false) @map("by_substitute")
+  inherentLevel Int?               @map("inherent_level")
+  residualP     Int?               @map("residual_p")
+  residualI     Int?               @map("residual_i")
+  residualLevel Int?               @map("residual_level")
+  previousLevel Int?               @map("previous_level")
+  matrixId      Int?               @map("matrix_id")
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  dpia          Dpia               @relation(fields: [dpiaId], references: [id], onDelete: Cascade)
+  matrix        RiskMatrixVersion? @relation(fields: [matrixId], references: [id])
+
+  @@index([dpiaId])
+  @@map("dpia_decision")
+}
+
+model RiskMatrixVersion {
+  id        Int            @id @default(autoincrement())
+  matrix    Json
+  createdBy Int?           @map("created_by")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  decisions DpiaDecision[]
+
+  @@map("risk_matrix_version")
+}
+
+model StepLabel {
+  module    String   @id
+  names     String[]
+  version   Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedBy Int?     @map("updated_by")
+
+  @@map("step_label")
+}
+
+model FieldConfig {
+  module    String
+  field     String
+  label     String?
+  help      String?
+  visible   Boolean  @default(true)
+  required  Boolean  @default(false)
+  version   Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedBy Int?     @map("updated_by")
+
+  @@id([module, field])
+  @@map("field_config")
+}
+
+model CustomField {
+  id        Int           @id @default(autoincrement())
+  module    String
+  step      Int           @default(0)
+  name      String
+  type      String
+  required  Boolean       @default(false)
+  active    Boolean       @default(true)
+  version   Int           @default(0)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedBy Int?          @map("updated_by")
+  values    CustomValue[]
+
+  @@map("custom_field")
+}
+
+model CustomValue {
+  id         Int         @id @default(autoincrement())
+  fieldId    Int         @map("field_id")
+  entityType String      @map("entity_type")
+  entityId   Int         @map("entity_id")
+  text       String?
+  itemId     Int?        @map("item_id")
+  field      CustomField @relation(fields: [fieldId], references: [id])
+  item       OptionItem? @relation(fields: [itemId], references: [id])
+
+  @@index([entityType, entityId])
+  @@map("custom_value")
+}
+
+/// Sem nome, e-mail ou documento do titular (P1).
+model SubjectRequest {
+  id                  Int                  @id @default(autoincrement())
+  holderReference     String               @map("holder_reference")
+  linkId              Int                  @map("link_id")
+  natureId            Int                  @map("nature_id")
+  channelId           Int                  @map("channel_id")
+  receivedAt          DateTime             @map("received_at") @db.Date
+  dueDate             DateTime             @map("due_date") @db.Date
+  description         String
+  evidenceRef         String               @default("") @map("evidence_ref")
+  status              String               @default("RECEIVED")
+  identityConfirmedAt DateTime?            @map("identity_confirmed_at") @db.Timestamptz(3)
+  identityConfirmedBy Int?                 @map("identity_confirmed_by")
+  version             Int                  @default(0)
+  createdBy           Int?                 @map("created_by")
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  link                OptionItem           @relation("link", fields: [linkId], references: [id])
+  nature              OptionItem           @relation("nature", fields: [natureId], references: [id])
+  channel             OptionItem           @relation("channel", fields: [channelId], references: [id])
+  interactions        SubjectInteraction[]
+
+  @@index([status, dueDate])
+  @@map("subject_request")
+}
+
+model SubjectInteraction {
+  id          Int            @id @default(autoincrement())
+  requestId   Int            @map("request_id")
+  /// CREATED, IDENTITY_CONFIRMED, COMPANY_REPLY, HOLDER_STATEMENT, REOPENED ou CLOSED.
+  kind        String
+  text        String         @default("")
+  evidenceRef String         @default("") @map("evidence_ref")
+  actorId     Int?           @map("actor_id")
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  request     SubjectRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId])
+  @@map("subject_interaction")
+}
+
+/// Avisos são calculados na leitura; aqui fica só o que a pessoa já leu.
+model Notification {
+  userId Int      @map("user_id")
+  key    String
+  readAt DateTime @default(now()) @map("read_at") @db.Timestamptz(3)
+
+  @@id([userId, key])
+  @@map("notification")
+}
+
+model AuditEvent {
+  id            BigInt   @id
+  timestampUtc  DateTime @map("timestamp_utc") @db.Timestamptz(3)
+  actorUserId   Int?     @map("actor_user_id")
+  actorType     String   @map("actor_type")
+  actorRoles    String[] @map("actor_roles")
+  authMethod    String?  @map("auth_method")
+  sessionRef    String?  @map("session_ref")
+  ip            String?
+  userAgent     String?  @map("user_agent")
+  method        String?
+  route         String?
+  correlationId String?  @map("correlation_id")
+  module        String
+  action        String
+  entityType    String?  @map("entity_type")
+  entityId      String?  @map("entity_id")
+  before        Json?
+  after         Json?
+  result        String
+  reason        String?
+  severity      Int
+  prevHash      String   @map("prev_hash")
+  hash          String   @unique
+
+  @@index([timestampUtc])
+  @@map("audit_event")
+}
+
+model SiemOutbox {
+  eventId     BigInt    @id @map("event_id")
+  attempts    Int       @default(0)
+  deliveredAt DateTime? @map("delivered_at") @db.Timestamptz(3)
+  nextTryAt   DateTime  @default(now()) @map("next_try_at") @db.Timestamptz(3)
+
+  @@map("siem_outbox")
+}
+
+model ExportFile {
+  id        String   @id
+  userId    Int?     @map("user_id")
+  /// PENDING, READY ou FAILED.
+  status    String   @default("PENDING")
+  fileName  String   @map("file_name")
+  mime      String
+  objectKey String?  @map("object_key")
+  size      Int?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("export_file")
+}
+
+/// Estado anterior a cada restauração.
+model BackupSnapshot {
+  id        Int      @id @default(autoincrement())
+  reason    String
+  content   Json
+  createdBy Int?     @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("backup_snapshot")
+}
+
+/// Evita registro em dobro quando o mesmo envio chega duas vezes.
+model IdempotencyKey {
+  key       String   @id
+  result    Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("idempotency_key")
+}

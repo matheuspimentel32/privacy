@@ -1,0 +1,21 @@
+# Dados e segredos: nunca versionar
+docs/insumos/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+node_modules/
+dist/
+generated/
+coverage/
+.dev/
+test-results/
+playwright-report/
+*.log
+*.tsbuildinfo
+.DS_Store
+.terraform/
+*.tfstate*
+.claude/settings.local.json

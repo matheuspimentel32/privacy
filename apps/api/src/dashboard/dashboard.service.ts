@@ -1,0 +1,70 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { addDays, daysBetween, fromDay, type NotificationType, OPEN_REQUEST_STATUS, today, toDay } from '@csd/shared';
+import { certInfo } from '../auth/saml.service.js';
+import { actor } from '../core/context.js';
+import { Db } from '../core/db.js';
+import { Params } from '../core/params.js';
+import { DpiaService } from '../dpia/dpia.service.js';
+import { countItems, InventoryReader, needsReview } from '../inventory/reader.js';
+import { protocol, RequestsService } from '../requests/requests.service.js';
+
+export interface Notice { key: string; type: NotificationType; variant: string; path: string; params: Record<string, string | number>; read: boolean }
+const CERT_DAYS = 30;
+
+@Injectable()
+export class DashboardService {
+  constructor(@Inject(Db) private readonly db: Db, @Inject(Params) private readonly params: Params, @Inject(InventoryReader) private readonly reader: InventoryReader, @Inject(DpiaService) private readonly dpias: DpiaService, @Inject(RequestsService) private readonly requests: RequestsService) {}
+
+  /** Cada bloco só aparece para quem consulta o módulo de origem. */
+  async summary() {
+    const { access } = actor(), l = access.levels;
+    const list = l.inventory ? await this.reader.load(access.view.inventory) : [];
+    return {
+      requests: l.requests ? await this.requests.stats() : null,
+      inventory: l.inventory ? { total: list.length, pending: list.filter(needsReview).length, sensitive: list.filter((a) => a.options.sensitiveData.length).length,
+        legitimateInterest: list.filter((a) => a.options.legalBases.some((b) => b.marker === 'legitimateInterest')).length, legitimateInterestId: (await this.db.client.optionItem.findUnique({ where: { marker: 'legitimateInterest' }, select: { id: true } }))?.id ?? null } : null,
+      dpia: l.dpia ? await this.dpias.stats() : null,
+      rankings: l.lookup && l.inventory ? { personalData: countItems(list, 'personalData').slice(0, 5), systems: countItems(list, 'systems').slice(0, 5) } : null,
+    };
+  }
+
+  /** Avisos calculados na leitura, a partir do estado e da permissão de agora. */
+  async notices(): Promise<Notice[]> {
+    const { access, userId, session } = actor(), c = this.db.client, on = await this.params.get('notifications'), now = today(), out: Omit<Notice, 'read'>[] = [];
+    const add = (type: NotificationType, id: string | number, stamp: string | number, path: string, params: Notice['params'], variant = '') => out.push({ key: `${type}:${id}:${stamp}`, type, variant, path, params });
+    if (on.requestDue && access.levels.requests) {
+      const { alertDays } = await this.params.get('requests');
+      for (const r of await c.subjectRequest.findMany({ where: { status: { in: [...OPEN_REQUEST_STATUS] }, dueDate: { lte: fromDay(addDays(now, alertDays)) } }, orderBy: { dueDate: 'asc' }, take: 100 })) {
+        const d = daysBetween(now, toDay(r.dueDate)); add('requestDue', r.id, toDay(r.dueDate) + (d < 0 ? 'v' : ''), `/titulares/${r.id}`, { protocol: protocol(r.id), days: Math.abs(d) }, d < 0 ? 'late' : '');
+      }
+    }
+    const ds = access.view.dpia, dpiaWhere = ds === 'all' ? {} : { departmentId: { in: ds } };
+    if (on.dpiaPending && access.caps.approveDpia && access.levels.dpia) for (const d of await c.dpia.findMany({ where: { ...dpiaWhere, current: true, status: 'PENDING', OR: [{ submittedBy: null }, { submittedBy: { not: userId } }] }, orderBy: { submittedAt: 'asc' }, take: 100 })) add('dpiaPending', d.id, d.version, `/dpias/${d.id}`, { name: d.activityName });
+    if (on.returned && access.levels.dpia === 2) for (const d of await c.dpia.findMany({ where: { ...(access.edit.dpia === 'all' ? {} : { departmentId: { in: access.edit.dpia } }), current: true, status: 'RETURNED' }, take: 100 })) add('returned', `d${d.id}`, d.version, `/dpias/${d.id}`, { name: d.activityName }, 'dpia');
+    if (access.levels.inventory === 2) {
+      const list = await this.reader.load(access.edit.inventory, { status: { in: ['RETURNED', 'REVIEWED'] } }), { reviewWarningDays } = await this.params.get('deadlines');
+      for (const a of list) {
+        if (a.status === 'RETURNED') { if (on.returned) add('returned', `a${a.id}`, a.version, `/inventario/${a.id}`, { name: a.name }, 'activity'); }
+        else if (on.reviewDue && a.expiresInDays !== null && a.expiresInDays <= reviewWarningDays) add('reviewDue', a.id, `${a.reviewedAt}${a.expiresInDays < 0 ? 'v' : ''}`, `/inventario/${a.id}`, { name: a.name, days: Math.abs(a.expiresInDays) }, a.expiresInDays < 0 ? 'late' : '');
+      }
+    }
+    if (access.levels.admin === 2 && on.certificateDue) {
+      const sso = await c.ssoConfig.findFirst({ where: { status: 'ACTIVE' } });
+      for (const cert of sso?.certificates ?? []) { const i = certInfo(cert), days = daysBetween(now, i.validTo.slice(0, 10)); if (days <= CERT_DAYS) add('certificateDue', i.fingerprint.slice(0, 17), days < 0 ? 'v' : 'a', '/administracao/autenticacao', { days: Math.abs(days) }, days < 0 ? 'late' : ''); }
+    }
+    if (access.levels.audit || access.levels.admin) {
+      const since = new Date(Date.now() - 7 * 86_400_000);
+      for (const e of await c.auditEvent.findMany({ where: { timestampUtc: { gt: since }, OR: [{ action: 'root_login', result: 'success' }, { action: 'audit_chain_checked', result: 'error' }] }, orderBy: { id: 'desc' }, take: 20 })) {
+        if (e.action === 'root_login' && session.kind === 'root') continue;
+        add(e.action === 'root_login' ? 'rootUsed' : 'auditChain', String(e.id), '', access.levels.audit ? '/administracao/trilha' : '/administracao', { at: e.timestampUtc.toISOString() });
+      }
+    }
+    const read = userId ? new Set((await c.notification.findMany({ where: { userId, key: { in: out.map((n) => n.key) } } })).map((n) => n.key)) : new Set<string>();
+    return out.map((n) => ({ ...n, read: read.has(n.key) })).sort((a, b) => Number(a.read) - Number(b.read));
+  }
+  async markRead(keys: string[]): Promise<void> {
+    const { userId } = actor(); if (!userId) return;
+    const mine = new Set((await this.notices()).map((n) => n.key));
+    await this.db.client.notification.createMany({ data: keys.filter((k) => mine.has(k)).map((key) => ({ userId, key })), skipDuplicates: true });
+  }
+}
