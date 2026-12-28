@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Post, 
 import {
   type ActivityInput, activityInput, auditQuery, bulkIds, customFieldInput, customFieldUpdate, departmentInput, type DpiaInput, dpiaDecision, dpiaInput, dpiaQuery, fieldConfigInput, fieldModule, type FieldModule, formatQuery, groupInput, guid, holderInput, idParam,
   interactionInput, inventoryQuery, listKey, line, lookupQuery, matrixUpdate, mergeInput, metadataFetch, optionItemInput, type OptionItemInput, optionItemUpdate, PARAMETER_KEYS, type ParameterKey, parameterUpdate, paging, processInput, reorderInput, requestInput, type RequestInput,
-  requestQuery, reviewDecision, roleInput, type RoleInput, ssoInput, type SsoInput, stepLabelsInput, toCsv, today, typedConfirm, versionOnly, withVersion,
+  requestQuery, reviewDecision, roleInput, type RoleInput, siemInput, type SiemInput, ssoInput, type SsoInput, stepLabelsInput, toCsv, today, typedConfirm, versionOnly, withVersion,
 } from '@csd/shared';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -30,6 +30,7 @@ import { InventoryService } from './inventory/inventory.service.js';
 import { InventoryReader, needsReview } from './inventory/reader.js';
 import { LookupService } from './lookup/lookup.service.js';
 import { RequestsService } from './requests/requests.service.js';
+import { SiemService } from './siem/siem.service.js';
 
 type Out<T extends z.ZodType> = z.output<T>;
 const Id = () => Param('id', zod(idParam));
@@ -167,7 +168,7 @@ const userQuery = z.strictObject({ q: line(120).default(''), ...paging }), steps
 
 @Controller('admin')
 export class AdminController {
-  constructor(@Inject(Db) private readonly db: Db, @Inject(CatalogService) private readonly catalog: CatalogService, @Inject(SecurityService) private readonly security: SecurityService, @Inject(BackupService) private readonly backup: BackupService, @Inject(BrandService) private readonly brand: BrandService, @Inject(ExportService) private readonly exports: ExportService, @Inject(Params) private readonly params: Params) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(CatalogService) private readonly catalog: CatalogService, @Inject(SecurityService) private readonly security: SecurityService, @Inject(BackupService) private readonly backup: BackupService, @Inject(BrandService) private readonly brand: BrandService, @Inject(ExportService) private readonly exports: ExportService, @Inject(Params) private readonly params: Params, @Inject(SiemService) private readonly siem: SiemService) {}
   /* Listas */
   @Get('lists') @CanView('admin') lists() { return this.catalog.overview(); }
   @Get('lists/template') @CanEdit('admin') listTemplate(@Res() res: Response) { template(res, 'CSD_Privacy_modelo_listas.csv', LIST_COLUMNS); }
@@ -226,6 +227,10 @@ export class AdminController {
   @Post('sso/test') @HttpCode(200) @CanEdit('admin') @Reauth()
   async test(@Res({ passthrough: true }) res: Response) { const s = await this.security.testSso(); samlCookie(res, s.browser); return { url: s.url }; }
   @Post('sso/activate') @HttpCode(204) @CanEdit('admin') @Reauth() activate(@Body(zod(typedConfirm)) d: { confirmation: string }) { return this.security.activateSso(d.confirmation); }
+  /* SIEM */
+  @Get('siem') @CanView('admin') siemView() { return this.siem.view(); }
+  @Put('siem') @HttpCode(204) @CanEdit('admin') @Reauth() siemSave(@Body(zod(siemInput)) d: SiemInput) { return this.siem.save(d); }
+  @Post('siem/test') @HttpCode(204) @CanEdit('admin') @Reauth() siemTest() { return this.siem.test(); }
   /* Identidade visual */
   @Put('brand/:slot') @CanEdit('admin') @Reauth() saveLogo(@Param('slot', zod(brandSlot)) slot: BrandSlot, @Body() raw: unknown, @Query('dark', zod(z.enum(['true', 'false']))) dark: string) { return this.brand.save(slot, raw, dark === 'true'); }
   @Delete('brand/:slot') @HttpCode(204) @CanEdit('admin') @Reauth() removeLogo(@Param('slot', zod(brandSlot)) slot: BrandSlot) { return this.brand.remove(slot); }

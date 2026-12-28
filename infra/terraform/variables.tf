@@ -54,6 +54,15 @@ variable "backup_retention_days" {
     error_message = "Entre 7 e 35 dias."
   }
 }
+variable "siem" {
+  description = "Destino do SIEM na rede interna, quando não usa a porta 443 (ADR 0004). Nulo: sem saída liberada."
+  type        = object({ cidr = string, port = number })
+  default     = null
+  validation {
+    condition     = var.siem == null || try(can(cidrnetmask(var.siem.cidr)) && tonumber(split("/", var.siem.cidr)[1]) >= 24, false)
+    error_message = "Informe só a rede do SIEM, com máscara /24 ou menor."
+  }
+}
 variable "db_instance_class" { type = string }
 variable "db_storage_gb" { type = number }
 variable "audit_lock_days" {

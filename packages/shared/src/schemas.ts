@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   ACTIVITY_OPTION_FIELDS, CAPABILITIES, DPIA_OPTION_FIELDS, FIELD_MODULES, LIST_KEYS, LOOKUP_DIMENSIONS, MARKERS, MODULES, REQUEST_STATUS,
-  ACTIVITY_STATUS, DPIA_STATUS, type ActivityOptionField, type DpiaOptionField, type Marker,
+  ACTIVITY_STATUS, DPIA_STATUS, SIEM_FORMATS, SIEM_TARGETS, type SiemTarget, type ActivityOptionField, type DpiaOptionField, type Marker,
 } from './constants.js';
 import { isDay } from './dates.js';
 
@@ -129,7 +129,7 @@ export const PARAMETERS = {
     reauthMinutes: z.number().int().min(1).max(60), maxExportsPerUser: z.number().int().min(1).max(20), exportExpiryMinutes: z.number().int().min(5).max(1440),
     requestsPerMinute: z.number().int().min(60).max(6000),
   }),
-  audit: z.strictObject({ retentionYears: z.number().int().min(1).max(30), alertAttempts: z.number().int().min(3).max(20), alertHours: z.number().int().min(1).max(168), siemEnabled: z.literal(false) }),
+  audit: z.strictObject({ retentionYears: z.number().int().min(1).max(30), alertAttempts: z.number().int().min(3).max(20), alertHours: z.number().int().min(1).max(168) }),
   notifications: z.strictObject({ requestDue: z.boolean(), dpiaPending: z.boolean(), returned: z.boolean(), reviewDue: z.boolean(), certificateDue: z.boolean() }),
 } as const;
 export type ParameterKey = keyof typeof PARAMETERS;
@@ -153,7 +153,7 @@ export const DEFAULT_PARAMETERS: Parameters = {
   deadlines: { reviewValidityDays: 365, reviewCycleStart: '', reviewWarningDays: 30, dpiaValidityDays: 365 },
   officer: { name: '', email: '', substituteName: '', substituteEmail: '', substituteUserId: null, absenceStart: '', absenceEnd: '' },
   security: { idleMinutes: 30, absoluteMinutes: 480, revalidateMinutes: 30, reauthMinutes: 5, maxExportsPerUser: 2, exportExpiryMinutes: 15, requestsPerMinute: 600 },
-  audit: { retentionYears: 5, alertAttempts: 5, alertHours: 24, siemEnabled: false },
+  audit: { retentionYears: 5, alertAttempts: 5, alertHours: 24 },
   notifications: { requestDue: true, dpiaPending: true, returned: true, reviewDue: true, certificateDue: true },
 };
 export const parameterUpdate = z.strictObject({ value: z.unknown(), version });
@@ -173,6 +173,23 @@ export const ssoInput = z.strictObject({
   claims: z.strictObject({ objectId: line(300).min(1), name: line(300).min(1), email: line(300).min(1), groups: line(300).min(1) }), version,
 });
 export type SsoInput = z.infer<typeof ssoInput>;
+/** Chave de acesso: vazia mantém a já guardada. Só caracteres aceitos em cabeçalho HTTP. */
+const secret = z.string().trim().max(2000).regex(/^[\x21-\x7e]*$/).default('');
+const RESERVED = ['host', 'content-type', 'content-length', 'transfer-encoding', 'connection', 'cookie', 'expect', 'upgrade', 'te', 'trailer', 'proxy-authorization'];
+export const siemInput = z.strictObject({
+  target: z.enum(Object.keys(SIEM_TARGETS) as [SiemTarget, ...SiemTarget[]]), enabled: z.boolean(),
+  host: z.string().trim().max(253).regex(/^[A-Za-z0-9.:-]*$/).default(''), port: z.number().int().min(1).max(65_535).default(6514),
+  /** Sem parâmetros no endereço: chave vai em campo próprio, cifrado. */
+  url: z.string().trim().max(500).refine((s) => { if (!s) return true; try { const u = new URL(s); return u.protocol === 'https:' && !u.username && !u.password && !u.search && !u.hash; } catch { return false; } }).default(''),
+  format: z.enum(SIEM_FORMATS).default('JSON'), framing: z.enum(['LF', 'OCTET']).default('LF'),
+  headerName: z.string().trim().max(60).regex(/^[A-Za-z0-9-]*$/).refine((s) => !RESERVED.includes(s.toLowerCase())).default(''),
+  ca: z.string().trim().max(20_000).default(''), secret, secret2: secret, version,
+}).superRefine((d, c) => {
+  const need = (path: string, bad: boolean) => { if (bad) c.addIssue({ code: 'custom', path: [path], message: 'REQUIRED' }); };
+  if (SIEM_TARGETS[d.target].transport === 'syslog') need('host', !d.host); else need('url', !d.url);
+  need('headerName', d.target === 'HTTPS' && !d.headerName);
+});
+export type SiemInput = z.infer<typeof siemInput>;
 export const metadataFetch = z.strictObject({ url: https });
 export const typedConfirm = z.strictObject({ confirmation: line(40), version: version.optional() });
 export const rootLogin = z.strictObject({ username: z.string().max(100), password: z.string().max(200), code: z.string().max(10).optional() });

@@ -35,7 +35,7 @@ Base: OWASP Logging Cheat Sheet, OWASP Top 10:2025 (A09) e ASVS 5.0, capítulo V
 | Alerta para comportamento suspeito | Faltava | Aviso no sistema para recusas repetidas, com limite configurável |
 | Proteção contra alteração | Tinha | Sem mudança: cadeia de hash, sem UPDATE nem DELETE, cópia com trava |
 | Registro fora da aplicação | Faltava | Terraform grava os acessos do balanceador e do WAF (só `validate`) |
-| Envio a uma central (SIEM) | Preparado | Continua desligado até haver destino |
+| Envio a uma central (SIEM) | Preparado | QRadar, Sentinel, Splunk, Google SecOps e outros. Desligado até o administrador informar o destino |
 
 Não se aplica: pagamento, permissão de celular, termo de uso, antivírus (o sistema não guarda anexos).
 
@@ -65,6 +65,7 @@ Gravidade: 1 a 4 informativa, 5 e 6 atenção, 7 a 10 crítica. Sem indicação,
 | Configuração | `field_updated` (4), `custom_field_created` (4), `custom_field_updated` (4), `steps_renamed` (4), `matrix_changed` (7), `parameter_changed` (4 ou 7), `logo_changed` (5), `logo_removed` (5) |
 | Perfis e pessoas | `role_created` (8), `role_updated` (8), `role_deleted` (8), `group_linked` (8), `group_unlinked` (8), `user_activated` (7), `user_deactivated` (7), `user_erased` (7) |
 | SSO | `sso_metadata_read` (5), `sso_draft_saved` (8), `sso_tested` (8), `sso_activated` (9) |
+| SIEM | `siem_changed` (8), `siem_tested` (5 ou 6), `siem_failed` (8), `siem_recovered` (5) |
 | Arquivos e cópia | `import_checked` (4), `export_downloaded` (5), `export_failed` (6), `backup_exported` (8), `backup_checked` (5), `backup_restored` (9), `defaults_restored` (8) |
 | Trilha | `audit_exported` (7), `audit_chain_checked` (3 ou 10), `audit_archived` (3 ou 8) |
 | Sistema | `system_started`, `system_stopped`, `system_crashed` (9), `version_changed` (5), `key_rotated` (8), `job_failed` (6 ou 8), `internal_error` (6 ou 8), `external_failure` (5) |

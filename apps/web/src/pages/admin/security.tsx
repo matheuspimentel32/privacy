@@ -8,20 +8,21 @@ import { Chip, Empty, Loaded, Page, Pager, Table, Tabs } from '../../ui/data.js'
 import { Dialog, ErrorNote, issueOf, Note, useAction, useFeedback } from '../../ui/feedback.js';
 import { Btn, Check, Field, NumberInput, Select, Text } from '../../ui/form.js';
 import { back, ParamForm, ReauthBar, useCanEdit } from './common.js';
+import { SiemTab } from './siem.js';
 
 interface Role extends RoleInput { id: number; key: string | null; version: number; groups: number; own: boolean }
 interface Group { objectId: string; name: string; roleId: number | null; roleName: string | null; departmentId: number | null; departmentName: string | null; own: boolean }
 interface User { id: number; name: string | null; email: string | null; active: boolean; lastLoginAt: string | null; version: number; own: boolean }
-const TABS = ['roles', 'groups', 'users', 'session'] as const;
+const TABS = ['roles', 'groups', 'users', 'session', 'siem'] as const;
 
 export function SecurityPage() {
   const { t } = useI18n(), [sp, setSp] = useSearchParams(), tab = TABS.find((x) => x === sp.get('aba')) ?? 'roles';
   return (
     <Page title={t('admin.security')} back={back(t('module.admin'))}><Tabs value={tab} onChange={(v) => setSp({ aba: v })} tabs={TABS.map((v) => ({ value: v, label: t(`security.${v}`) }))} /><ReauthBar />
-      {tab === 'roles' && <Roles />}{tab === 'groups' && <Groups />}{tab === 'users' && <People />}
+      {tab === 'roles' && <Roles />}{tab === 'groups' && <Groups />}{tab === 'users' && <People />}{tab === 'siem' && <SiemTab />}
       {tab === 'session' && <><ParamForm name="security" title={t('security.session')}>{(v, put, issues, disabled) => <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">{([['idleMinutes', 5, 480], ['absoluteMinutes', 30, 1440], ['revalidateMinutes', 5, 480], ['reauthMinutes', 1, 60], ['maxExportsPerUser', 1, 20], ['exportExpiryMinutes', 5, 1440], ['requestsPerMinute', 60, 6000]] as const).map(([k, min, limit]) => <Field key={k} label={t(`security.${k}`)} hint={t('security.range', { min, max: limit })} error={issueOf(t, issues, k)}>{(p) => <NumberInput {...p} disabled={disabled} min={min} limit={limit} value={v[k]} onChange={(n) => put({ [k]: n })} />}</Field>)}</div>}</ParamForm>
         <ParamForm name="audit" title={t('security.audit')}>{(v, put, issues, disabled) => <><Field label={t('security.retentionYears')} hint={t('security.retentionHint')} error={issueOf(t, issues, 'retentionYears')}>{(p) => <NumberInput {...p} disabled={disabled} min={1} limit={30} value={v.retentionYears} onChange={(retentionYears) => put({ retentionYears })} />}</Field>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{([['alertAttempts', 3, 20], ['alertHours', 1, 168]] as const).map(([k, min, limit]) => <Field key={k} label={t(`security.${k}`)} hint={t('security.range', { min, max: limit })} error={issueOf(t, issues, k)}>{(p) => <NumberInput {...p} disabled={disabled} min={min} limit={limit} value={v[k]} onChange={(n) => put({ [k]: n })} />}</Field>)}</div><Note>{t('security.siem')}</Note></>}</ParamForm></>}</Page>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{([['alertAttempts', 3, 20], ['alertHours', 1, 168]] as const).map(([k, min, limit]) => <Field key={k} label={t(`security.${k}`)} hint={t('security.range', { min, max: limit })} error={issueOf(t, issues, k)}>{(p) => <NumberInput {...p} disabled={disabled} min={min} limit={limit} value={v[k]} onChange={(n) => put({ [k]: n })} />}</Field>)}</div></>}</ParamForm></>}</Page>
   );
 }
 const emptyRole = (): RoleInput => ({ name: '', departmentScoped: false, levels: Object.fromEntries(MODULES.map((m) => [m, 0])) as RoleInput['levels'], capabilities: { reviewInventory: false, approveDpia: false, export: false } });

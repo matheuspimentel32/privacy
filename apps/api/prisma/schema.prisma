@@ -573,3 +573,28 @@ model BrandLogo {
 
   @@map("brand_logo")
 }
+
+/// Destino do SIEM. Linha única. `secrets` é cifrado e nunca volta para a tela.
+model SiemConfig {
+  id             Int       @id @default(1)
+  target         String
+  enabled        Boolean   @default(false)
+  host           String    @default("")
+  port           Int       @default(6514)
+  url            String    @default("")
+  format         String
+  framing        String    @default("LF")
+  headerName     String    @default("") @map("header_name")
+  ca             String    @default("")
+  secrets        String?
+  failing        Boolean   @default(false)
+  lastDeliveryAt DateTime? @map("last_delivery_at") @db.Timestamptz(3)
+  lastErrorAt    DateTime? @map("last_error_at") @db.Timestamptz(3)
+  lastError      String?   @map("last_error")
+  leaseUntil     DateTime? @map("lease_until") @db.Timestamptz(3)
+  version        Int       @default(0)
+  updatedAt      DateTime  @map("updated_at") @db.Timestamptz(3)
+  updatedBy      Int?      @map("updated_by")
+
+  @@map("siem_config")
+}

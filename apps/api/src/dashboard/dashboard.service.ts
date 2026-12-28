@@ -54,6 +54,10 @@ export class DashboardService {
       const sso = await c.ssoConfig.findFirst({ where: { status: 'ACTIVE' } });
       for (const cert of sso?.certificates ?? []) { const i = certInfo(cert), days = daysBetween(now, i.validTo.slice(0, 10)); if (days <= CERT_DAYS) add('certificateDue', i.fingerprint.slice(0, 17), days < 0 ? 'v' : 'a', '/administracao/autenticacao', { days: Math.abs(days) }, days < 0 ? 'late' : ''); }
     }
+    if (access.levels.admin) {
+      const siem = await c.siemConfig.findUnique({ where: { id: 1 }, select: { enabled: true, failing: true, lastDeliveryAt: true, version: true } });
+      if (siem?.enabled && siem.failing) add('siemFailed', siem.version, siem.lastDeliveryAt?.toISOString() ?? '', '/administracao/seguranca?aba=siem', {});
+    }
     if (access.levels.audit || access.levels.admin) {
       const since = new Date(Date.now() - 7 * 86_400_000);
       for (const e of await c.auditEvent.findMany({ where: { timestampUtc: { gt: since }, OR: [{ action: 'root_login', result: 'success' }, { action: 'audit_chain_checked', result: 'error' }] }, orderBy: { id: 'desc' }, take: 20 })) {

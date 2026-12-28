@@ -36,6 +36,7 @@ import { InventoryReader } from './inventory/reader.js';
 import { JobsService } from './jobs/jobs.service.js';
 import { LookupService } from './lookup/lookup.service.js';
 import { RequestsService } from './requests/requests.service.js';
+import { SiemService } from './siem/siem.service.js';
 
 export const CONTROLLERS = [SystemController, AuthController, InventoryController, LookupController, DpiaController, RequestsController, AdminController, AuditController];
 @Module({})
@@ -44,7 +45,7 @@ export class AppModule {
     return {
       module: AppModule, controllers: CONTROLLERS,
       providers: [{ provide: ENV, useValue: env }, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_FILTER, useClass: ErrorFilter }, Db, Refusals, CryptoService, Params, SessionService, SamlService, RootService, OptionsService, CatalogService, SecurityService,
-        BackupService, BrandService, AuditService, InventoryReader, InventoryService, ImportService, LookupService, DpiaService, RequestsService, DashboardService, Storage, ExportService, Reports, JobsService],
+        BackupService, BrandService, AuditService, InventoryReader, InventoryService, ImportService, LookupService, DpiaService, RequestsService, DashboardService, Storage, ExportService, Reports, SiemService, JobsService],
     };
   }
 }

@@ -101,7 +101,20 @@ export const LOOKUP: Record<LookupDimension, { summaries: ActivityOptionField[];
   sharing: { summaries: ['personalData', 'sensitiveData'], columns: ['personalData', 'sensitiveData', 'legalBases'] },
 };
 
-export const NOTIFICATION_TYPES = ['requestDue', 'dpiaPending', 'returned', 'reviewDue', 'certificateDue', 'rootUsed', 'auditChain', 'securityAlert'] as const;
+export const NOTIFICATION_TYPES = ['requestDue', 'dpiaPending', 'returned', 'reviewDue', 'certificateDue', 'rootUsed', 'auditChain', 'securityAlert', 'siemFailed'] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+export const SIEM_FORMATS = ['LEEF', 'CEF', 'JSON'] as const;
+export type SiemFormat = (typeof SIEM_FORMATS)[number];
+/** Destinos conhecidos. `format` nulo: a pessoa escolhe. `secrets`: quantas chaves o destino exige. */
+export const SIEM_TARGETS = {
+  QRADAR: { transport: 'syslog', format: 'LEEF', secrets: 0 }, SENTINEL: { transport: 'syslog', format: 'CEF', secrets: 0 },
+  SPLUNK: { transport: 'https', format: 'JSON', secrets: 1 }, GOOGLE: { transport: 'https', format: 'JSON', secrets: 2 },
+  SYSLOG: { transport: 'syslog', format: null, secrets: 0 }, HTTPS: { transport: 'https', format: 'JSON', secrets: 1 },
+} as const satisfies Record<string, { transport: 'syslog' | 'https'; format: SiemFormat | null; secrets: number }>;
+export type SiemTarget = keyof typeof SIEM_TARGETS;
+/** Motivos de falha no envio. O erro técnico não sai do servidor. */
+export const SIEM_FAILURES = ['DNS', 'ADDRESS', 'CONNECT', 'TIMEOUT', 'CERTIFICATE', 'AUTH', 'REJECTED'] as const;
+export type SiemFailure = (typeof SIEM_FAILURES)[number];
 
 export const PAGE_SIZE = 10;

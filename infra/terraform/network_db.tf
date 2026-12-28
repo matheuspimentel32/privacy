@@ -38,6 +38,14 @@ resource "aws_vpc_security_group_egress_rule" "app_https" {
   from_port         = 443
   to_port           = 443
 }
+resource "aws_vpc_security_group_egress_rule" "app_siem" {
+  count             = var.siem == null ? 0 : 1
+  security_group_id = aws_security_group.app.id
+  cidr_ipv4         = var.siem.cidr
+  ip_protocol       = "tcp"
+  from_port         = var.siem.port
+  to_port           = var.siem.port
+}
 resource "aws_vpc_security_group_egress_rule" "app_db" {
   security_group_id            = aws_security_group.app.id
   referenced_security_group_id = aws_security_group.db.id

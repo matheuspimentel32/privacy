@@ -8,6 +8,7 @@ import { CryptoService } from '../core/crypto.js';
 import { errorInfo, logger } from '../core/logger.js';
 import { Refusals } from '../core/refusals.js';
 import { ExportService } from '../exports/export.service.js';
+import { SiemService } from '../siem/siem.service.js';
 
 interface ExportJob { id: string; kind: string; params: Record<string, unknown> }
 
@@ -16,7 +17,7 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
   private boss: PgBoss | undefined;
   private timer: NodeJS.Timeout | undefined;
   constructor(@Inject(ENV) private readonly env: Env, @Inject(Db) private readonly db: Db, @Inject(ExportService) private readonly exports: ExportService, @Inject(AuditService) private readonly audit: AuditService,
-    @Inject(Refusals) private readonly refusals: Refusals, @Inject(CryptoService) private readonly crypto: CryptoService) {}
+    @Inject(Refusals) private readonly refusals: Refusals, @Inject(CryptoService) private readonly crypto: CryptoService, @Inject(SiemService) private readonly siem: SiemService) {}
 
   async onApplicationBootstrap(): Promise<void> {
     await this.started();
@@ -29,6 +30,8 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
     await boss.work<ExportJob>('export', { localConcurrency: 2 }, async (jobs) => { for (const j of jobs) await this.exports.run(j.data.id, j.data.kind, j.data.params); });
     await boss.work('audit-daily', () => this.guarded('audit-daily', async () => { await this.audit.checkChain(); await this.audit.archive(addDays(today(), -1)); }));
     await boss.work('cleanup', () => this.guarded('cleanup', () => this.cleanup()));
+    await boss.work('siem', () => this.guarded('siem', () => this.siem.flush()));
+    await boss.schedule('siem', '* * * * *', {}, { tz: 'America/Sao_Paulo' });
     await boss.schedule('audit-daily', '15 3 * * *', {}, { tz: 'America/Sao_Paulo' });
     await boss.schedule('cleanup', '*/5 * * * *', {}, { tz: 'America/Sao_Paulo' });
     this.exports.enqueue = async (id, kind, params) => { await boss.send('export', { id, kind, params } as unknown as object); };
@@ -54,6 +57,7 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
   async cleanup(): Promise<void> {
     const now = new Date(), c = this.db.client;
     await this.exports.purge();
+    await this.siem.cleanup();
     // Sessão abandonada também tem fim registrado.
     await this.db.tx(async (tx, log) => {
       const old = await tx.session.findMany({ where: { expiresAt: { lt: now } }, select: { id: true, userId: true, kind: true }, take: 500 });
