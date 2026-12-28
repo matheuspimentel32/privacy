@@ -44,7 +44,7 @@
 - Titulares: nome e e-mail só nos campos próprios, visíveis a quem responde (ADR 0013). Nunca na trilha, nos avisos ou no SIEM. Sem documento. CPF e e-mail nos demais campos são recusados na tela e no servidor.
 - Pessoa vinculada pelo Object ID, nunca pelo e-mail.
 - Trilha sem UPDATE nem DELETE. Ação nova entra em `docs/trilha.md` e tela nova em `e2e/tests/pages.ts`: o teste exige. Nunca registrar senha, código, token, cookie, assertion, segredo ou conteúdo de campo livre.
-- Conta root: única conta local, senha inicial aleatória gerada no servidor (`npm run root:reset -w @csd/api`), troca e TOTP obrigatórios, desligada com o SSO ativo.
+- Conta root: única conta local, senha inicial aleatória gerada no servidor (`npm run root:reset -w @csd/api`), troca e TOTP obrigatórios. Conta de emergência: segue disponível com o SSO ativo (ADR 0007).
 
 ## Segurança
 - Só Prisma ou consulta parametrizada. Sem `eval` nem `exec`. Cripto só de biblioteca consolidada.

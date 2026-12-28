@@ -10,7 +10,7 @@ if (existsSync(file)) process.loadEnvFile(file);
 const pg = createRequire(join(api, 'package.json'))('pg'), fresh = process.argv[2] === 'root', port = fresh ? '3201' : '3200', DB = fresh ? 'csd_privacy_e2e_root' : 'csd_privacy_e2e', at = (u) => { const x = new URL(u); x.pathname = `/${DB}`; return x.toString(); };
 const owner = new pg.Client(process.env.MIGRATION_DATABASE_URL);
 await owner.connect(); await owner.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`); await owner.query(`CREATE DATABASE ${DB}`); await owner.end();
-const env = { ...process.env, APP_ENV: 'DEV', PORT: port, APP_BASE_URL: `http://localhost:${port}`, DATABASE_URL: at(process.env.DATABASE_URL), MIGRATION_DATABASE_URL: at(process.env.MIGRATION_DATABASE_URL), WEB_DIST: join(root, 'apps/web/dist'), LOG_LEVEL: 'warn', BREAKGLASS_ENABLED: 'false' };
+const env = { ...process.env, APP_ENV: 'DEV', PORT: port, APP_BASE_URL: `http://localhost:${port}`, DATABASE_URL: at(process.env.DATABASE_URL), MIGRATION_DATABASE_URL: at(process.env.MIGRATION_DATABASE_URL), WEB_DIST: join(root, 'apps/web/dist'), LOG_LEVEL: 'warn' };
 const tsx = join(root, 'node_modules/tsx/dist/cli.mjs'), run = (f, cwd = api) => execFileSync(process.execPath, [tsx, f], { cwd, env, stdio: 'inherit' });
 const kids = [], up = async (url) => { for (let i = 0; i < 80; i++) { try { if ((await fetch(url)).ok) return true; } catch { /* ainda subindo */ } await new Promise((r) => setTimeout(r, 250)); } return false; };
 const stop = () => { for (const k of kids) k.kill('SIGTERM'); process.exit(0); };

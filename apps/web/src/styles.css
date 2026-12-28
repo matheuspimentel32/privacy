@@ -1,32 +1,52 @@
 @import 'tailwindcss';
 
+/* Molde visual do PMO-SI, com o verde da CSD nos destaques (ADR 0016). */
 @theme {
-  --font-sans: Arial, Helvetica, sans-serif;
-  --color-navy: #002435; --color-navy-2: #0b3a50; --color-green: #00dd41; --color-green-text: #156b2e; --color-green-soft: #e3f8e9;
-  --color-blue: #008dcd; --color-link: #005a83; --color-link-dark: #00beff; --color-canvas: #f1f1f5; --color-surface: #ffffff;
-  --color-ink: #323232; --color-muted: #595f69; --color-line: #dde1e7; --color-field: #7c8591; --color-red: #b3261e; --color-red-soft: #fdecea; --color-amber: #8a5300; --color-amber-soft: #fff3d6; --color-blue-soft: #e6f2f9;
+  --font-sans: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --color-bar: #1f4e79; --color-bar-2: #3b688f; --color-brand: #2f75b5; --color-brand-dark: #255d91; --color-link: #2a6ba8;
+  --color-green: #00dd41; --color-green-text: #156b2e; --color-green-soft: #e6f4ea;
+  --color-canvas: #f4f6f9; --color-surface: #ffffff; --color-ink: #1d2430; --color-muted: #5a6573; --color-line: #d5dbe3; --color-field: #7c8591;
+  --color-red: #a4262c; --color-red-soft: #fde7e9; --color-amber: #7a4b00; --color-amber-soft: #fff4ce; --color-blue-soft: #e8f1fa; --color-off: #e9edf2; --color-focus: #ffc400;
 }
 @layer base {
-  html { font-size: 16px; }
-  body { @apply bg-canvas text-ink font-sans text-[15px] leading-normal; }
-  h1 { @apply text-2xl font-bold text-navy; } h2 { @apply text-lg font-bold text-navy; } h3 { @apply text-base font-bold text-navy; }
+  /* A barra fixa não cobre o item que recebe o foco. */
+  html { font-size: 16px; scroll-padding: 5rem 0; }
+  body { @apply bg-canvas text-ink font-sans text-base leading-normal; }
+  h1 { @apply text-[26px] leading-tight font-bold; } h2 { @apply text-lg font-bold; } h3 { @apply text-base font-bold; }
   a { @apply text-link underline underline-offset-2; }
-  button { cursor: pointer; } button:disabled { cursor: not-allowed; }
-  :focus-visible { outline: 3px solid var(--color-blue); outline-offset: 2px; }
-  .on-dark :focus-visible { outline-color: var(--color-green); }
-  dialog::backdrop { background: rgb(0 36 53 / 0.55); }
+  button, summary { cursor: pointer; } button:disabled { cursor: not-allowed; }
+  /* Contorno amarelo com anel escuro: visível no branco, no cinza e no azul. */
+  :focus-visible, .field-box:has(input:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--color-ink); }
+  main:focus-visible, .field-box input:focus-visible { outline: none; box-shadow: none; }
+  dialog::backdrop { background: rgb(29 36 48 / 0.55); }
 }
 @layer components {
   .input { @apply w-full min-h-11 rounded-md border border-field bg-white px-3 py-2 text-ink; }
   .input[aria-invalid='true'] { @apply border-2 border-red; }
   .input:disabled { @apply bg-canvas text-muted; }
+  .input[type='file'] { @apply file:mr-3 file:min-h-8 file:rounded file:border-0 file:bg-brand file:px-3 file:text-white; }
   .card { @apply rounded-lg border border-line bg-surface p-4 sm:p-5; }
-  .tbl { @apply w-full border-collapse text-sm; }
-  .tbl th { @apply border-b border-line px-3 py-2 text-left align-bottom font-bold text-navy; }
-  .tbl td { @apply border-b border-line px-3 py-2 align-top; }
+  .tbl { @apply w-full border-collapse text-[15px]; }
+  .tbl th { @apply border-b border-line bg-canvas px-2.5 py-2.5 text-left align-bottom font-bold; }
+  .tbl td { @apply border-b border-line px-2.5 py-2.5 align-top; }
+  .tbl tbody tr:last-child td { @apply border-b-0; }
 }
 /* Botão de link dentro da tabela: alinha com o texto da linha e mantém o alvo de 44 px. */
-.tbl td .btn-link { margin: -0.75rem 0 -0.75rem -0.25rem; padding-inline: 0.25rem; font-size: 0.875rem; }
+.tbl td .btn-link { margin: -0.75rem 0 -0.75rem -0.25rem; padding-inline: 0.25rem; font-size: 0.9375rem; }
 /* Lado a lado: em duas linhas, a área de toque de um cobriria a do outro. */
 .tbl td:has(.btn-link) { white-space: nowrap; }
+/* No celular, cada linha vira um bloco, com o nome da coluna acima do valor. */
+@media (max-width: 639px) {
+  .tbl, .tbl tbody, .tbl tr, .tbl td { display: block; }
+  .tbl thead, .tbl thead tr { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+  .tbl thead { padding: 0 0.75rem; background: var(--color-canvas); }
+  .tbl th { min-width: 0; padding: 0.25rem 0; border: 0; }
+  .tbl thead th:not(:has(button, input)) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tbl tbody tr { padding: 0.75rem; border-bottom: 1px solid var(--color-line); }
+  .tbl tbody tr:last-child { border-bottom: 0; }
+  .tbl td { min-width: 0; padding: 0.25rem 0; border: 0; overflow-wrap: anywhere; }
+  .tbl td[data-label]::before { content: attr(data-label); display: block; font-size: 0.875rem; font-weight: 400; color: var(--color-muted); }
+  .tbl td .btn-link { margin: 0 0.5rem 0 -0.25rem; }
+  .tbl td:has(.btn-link) { white-space: normal; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

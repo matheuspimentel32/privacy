@@ -20,7 +20,6 @@ APP_DB_USER=csd_app
 CONFIG_ENCRYPTION_KEY=k1:${randomBytes(32).toString('base64')}
 SESSION_SECRET=${s(32)}
 BREAKGLASS_ENABLED=true
-BREAKGLASS_ADR_REF=0007
 S3_ENDPOINT=http://127.0.0.1:${s3}
 S3_REGION=us-east-1
 S3_BUCKET=csd-privacy-files

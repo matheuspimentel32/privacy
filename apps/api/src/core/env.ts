@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-const flag = z.enum(['true', 'false', '']).default('false').transform((v) => v === 'true');
 const minutes = (d: number) => z.coerce.number().int().positive().default(d);
 const schema = z.object({
   APP_ENV: z.enum(['DEV', 'HML', 'PRD']),
@@ -18,8 +17,8 @@ const schema = z.object({
   SESSION_ABSOLUTE_TIMEOUT_MIN: minutes(480),
   SESSION_REVALIDATE_INTERVAL_MIN: minutes(30),
   REAUTH_WINDOW_MIN: minutes(5),
-  BREAKGLASS_ENABLED: flag,
-  BREAKGLASS_ADR_REF: z.string().default(''),
+  /** Conta de emergência disponível também com o SSO ativo (ADR 0007). Só "false" desliga. */
+  BREAKGLASS_ENABLED: z.enum(['true', 'false', '']).default('').transform((v) => v !== 'false'),
   S3_ENDPOINT: z.string().default(''),
   S3_REGION: z.string().min(1),
   S3_BUCKET: z.string().min(1),
@@ -48,7 +47,6 @@ export function loadEnv(src: Record<string, string | undefined> = process.env): 
     if (!e.APP_BASE_URL.startsWith('https://')) bad.push('APP_BASE_URL deve usar https');
     if (!/[?&]sslmode=verify-full(&|$)/.test(e.DATABASE_URL)) bad.push('DATABASE_URL deve usar sslmode=verify-full');
     if (e.S3_ENDPOINT && !e.S3_ENDPOINT.startsWith('https://')) bad.push('S3_ENDPOINT deve usar https');
-    if (e.BREAKGLASS_ENABLED && !e.BREAKGLASS_ADR_REF.trim()) bad.push('BREAKGLASS_ENABLED exige BREAKGLASS_ADR_REF');
   }
   if (bad.length) throw new Error(`Configuração insegura: ${bad.join('; ')}`);
   return e;

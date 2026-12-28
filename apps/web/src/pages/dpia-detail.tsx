@@ -5,7 +5,7 @@ import { useDraft, useLoad } from '../lib/hooks.js';
 import { useI18n } from '../lib/i18n.js';
 import { DpiaChip, Facts, Loaded, Matrix, Page, Risk } from '../ui/data.js';
 import { ErrorNote, issueOf, Note, useAction } from '../ui/feedback.js';
-import { Area, Btn, Field } from '../ui/form.js';
+import { Area, Btn, btnClass, Field } from '../ui/form.js';
 import type { DpiaDetail } from './dpia-form.js';
 import { customText, type FormData, labelOf, shown, stepNames } from './shared-form.js';
 
@@ -16,7 +16,7 @@ export function DpiaDetailPage() {
       const yn = (v: boolean | null) => (v === null ? '' : t(v ? 'ui.yes' : 'ui.no')), open = d.status !== 'APPROVED', names = (k: string) => (d.options[k as keyof DpiaDetail['options']] ?? []).map((o) => o.name).join(', ');
       const value = (k: string) => (k === 'processName' || k === 'activityName' || k === 'justification' ? d[k] : k === 'startDate' ? day(d.startDate) : k === 'role' ? (d.role ? t(`role.${d.role}`) : '') : k === 'internationalTransfer' || k === 'allDataNecessary' ? yn(d[k]) : k === 'inherentRisk' ? d.inherent.name : k === 'residualRisk' ? d.residual.name : names(k));
       return (
-        <Page title={d.activityName} intro={d.processName} back={{ to: '/dpias', label: t('module.dpia') }} actions={d.can.edit && <Link to={`/dpias/${d.id}/editar`} className="inline-flex min-h-11 items-center rounded-md bg-navy px-4 font-bold text-white no-underline hover:bg-navy-2">{t(d.status === 'RETURNED' ? 'dpia.fixTitle' : 'dpia.reassessTitle')}</Link>}>
+        <Page title={d.activityName} intro={d.processName} back={{ to: '/dpias', label: t('module.dpia') }} actions={d.can.edit && <Link to={`/dpias/${d.id}/editar`} className={btnClass('primary')}>{t(d.status === 'RETURNED' ? 'dpia.fixTitle' : 'dpia.reassessTitle')}</Link>}>
           <div className="card flex flex-col gap-3"><div className="flex flex-wrap items-center gap-3"><DpiaChip status={d.status} /><span>{t('dpia.inherent')}: <Risk {...d.inherent} proposed={open} /></span><span>{t('dpia.residual')}: <Risk {...d.residual} proposed={open} /></span><span className="text-sm text-muted">{t('dpia.version', { n: d.revision })}</span></div>
             {!d.current && <Note tone="warn">{t('dpia.oldVersion')}</Note>}{d.allDataNecessary === false && <Note tone="warn">{t('dpia.notNecessary')}</Note>}{d.options.subjects.some((s) => s.marker === 'minors') && <Note tone="warn">{t('alert.minors')}</Note>}
             {d.revisions.length > 1 && <p className="flex flex-wrap gap-3 text-sm">{t('dpia.versions')} {d.revisions.map((r) => (r.id === d.id ? <b key={r.id}>{r.revision}</b> : <Link key={r.id} to={`/dpias/${r.id}`} className="min-w-6 text-center">{r.revision}</Link>))}</p>}</div>

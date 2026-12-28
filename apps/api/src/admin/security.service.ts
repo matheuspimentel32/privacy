@@ -189,7 +189,7 @@ export class SecurityService {
       await tx.session.deleteMany({ where: { kind: 'sso' } });
       log({ module: 'admin', action: 'sso_activated', entityType: 'sso_config', entityId: d.id, severity: 9 });
     });
-    // Com o SSO ativo, a conta root fica desligada, salvo parâmetro de ambiente.
+    // A root segue como conta de emergência. Só cai se o parâmetro do servidor a desligar (ADR 0007).
     if (!(await this.sessions.rootEnabled())) await this.db.client.session.deleteMany({ where: { kind: 'root' } });
   }
   /** Só o endereço de metadados do Entra ID, por HTTPS e sem seguir redirecionamento (anti-SSRF). Em DEV, também o IdP local. */

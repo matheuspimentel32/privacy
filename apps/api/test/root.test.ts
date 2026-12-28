@@ -53,15 +53,19 @@ describe('conta root', () => {
     await h.c.rootAccount.update({ where: { id: 1 }, data: { lockedUntil: new Date(Date.now() - 1000) } }); expect((await login(strong)).body.code).toBe('CODE_REQUIRED');
   });
   it('entrada de outra origem é recusada', async () => expect((await request(h.http).post('/api/auth/root/login').set('Origin', 'https://mal.example').send({ username: 'root', password: 'x' })).body.code).toBe('CSRF'));
-  it('desliga quando há SSO ativo', async () => {
+  it('segue disponível com o SSO ativo, como conta de emergência', async () => {
     await h.c.ssoConfig.create({ data: { status: 'ACTIVE', idpIssuer: 'x', loginUrl: 'http://127.0.0.1/', tenantId: 'x', certificates: [], claims: {} } });
-    expect((await request(h.http).get('/api/auth/options')).body).toMatchObject({ sso: true, root: false });
-    expect((await request(h.http).get('/api/auth/me').set('Cookie', cookie)).status).toBe(401);
+    expect((await request(h.http).get('/api/auth/options')).body).toMatchObject({ sso: true, root: true });
+    expect((await request(h.http).get('/api/auth/me').set('Cookie', cookie)).status).toBe(200);
+    // Senha certa não basta: o código do autenticador continua obrigatório.
+    buckets.clear(); expect((await login(strong)).body.code).toBe('CODE_REQUIRED');
   });
-  it('com SSO ativo, volta somente pelo parâmetro do servidor', async () => {
-    buckets.clear(); const before = (await login(strong)).body.code; expect(before).toBe('LOGIN_INVALID');
-    Object.assign(h.env, { BREAKGLASS_ENABLED: true });
-    try { buckets.clear(); expect((await request(h.http).get('/api/auth/options')).body).toMatchObject({ sso: true, root: true }); expect((await login(strong)).body.code).toBe('CODE_REQUIRED'); } finally { Object.assign(h.env, { BREAKGLASS_ENABLED: false }); }
-    expect((await request(h.http).get('/api/auth/options')).body).toMatchObject({ sso: true, root: false });
+  it('com SSO ativo, o parâmetro do servidor desliga a conta e derruba a sessão', async () => {
+    Object.assign(h.env, { BREAKGLASS_ENABLED: false });
+    try {
+      buckets.clear(); expect((await login(strong)).body.code).toBe('LOGIN_INVALID');
+      expect((await request(h.http).get('/api/auth/options')).body).toMatchObject({ sso: true, root: false });
+      expect((await request(h.http).get('/api/auth/me').set('Cookie', cookie)).status).toBe(401);
+    } finally { Object.assign(h.env, { BREAKGLASS_ENABLED: true }); }
   });
 });

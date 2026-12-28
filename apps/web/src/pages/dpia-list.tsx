@@ -7,7 +7,7 @@ import { useDebounced, useLoad } from '../lib/hooks.js';
 import { useI18n } from '../lib/i18n.js';
 import { useMe } from '../lib/session.js';
 import { Chip, DpiaChip, Empty, Loaded, Page, Pager, Risk, Table } from '../ui/data.js';
-import { Btn, Select, Text } from '../ui/form.js';
+import { Btn, btnClass, Select, Text } from '../ui/form.js';
 
 interface Badge { level: number; name: string; color: string }
 interface Item { id: number; processName: string; activityName: string; sensitive: boolean; startDate: string; inherent: Badge; residual: Badge; status: DpiaStatus; assessedAt: string | null; expired: boolean; can: { edit: boolean; decide: boolean } }
@@ -22,12 +22,12 @@ export function DpiaListPage() {
   useEffect(() => { setSp((cur) => { if ((cur.get('q') ?? '') === typed) return cur; const n = new URLSearchParams(cur); if (typed) n.set('q', typed); else n.delete('q'); n.delete('page'); return n; }, { replace: true }); }, [typed, setSp]);
   const load = useLoad<List>(`/dpias${query({ ...Object.fromEntries(FILTERS.map((k) => [k, g(k)])), sort, dir, page })}`), filtered = FILTERS.some((k) => g(k));
   return (
-    <Page title={t('module.dpia')} intro={t('dpia.intro')} actions={me.levels.dpia === 2 && <Link to="/dpias/novo" className="inline-flex min-h-11 items-center gap-2 rounded-md bg-navy px-4 font-bold text-white no-underline hover:bg-navy-2"><Plus aria-hidden className="size-4" />{t('dpia.new')}</Link>}>
+    <Page title={t('module.dpia')} intro={t('dpia.intro')} actions={me.levels.dpia === 2 && <Link to="/dpias/novo" className={btnClass('primary')}><Plus aria-hidden className="size-4" />{t('dpia.new')}</Link>}>
       <Loaded load={load}>{(d) => {
         const levels = d.matrix.levels.map((l, i) => ({ value: String(i + 1), label: l.name })), pick = (k: string, label: string, empty: string, options: { value: string; label: string }[]) => <Select aria-label={label} value={g(k)} empty={empty} onChange={(v) => put({ [k]: v })} options={options} className="sm:w-auto!" />;
         return <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">{d.matrix.levels.map((l, i) => { const on = g('residual') === String(i + 1); return <button key={i} type="button" aria-pressed={on} onClick={() => put({ residual: on ? null : i + 1, highResidual: null })} className={`rounded-lg border bg-surface p-3 text-left hover:border-link ${on ? 'border-2 border-navy' : 'border-line'}`}><b className="block text-2xl text-navy">{d.levels[i]}</b><span className="mt-1 inline-block rounded px-2 text-[13px] font-bold" style={{ backgroundColor: l.color, color: textOn(l.color) }}>{l.name}</span></button>; })}
-            <button type="button" aria-pressed={g('status') === 'PENDING'} onClick={() => put({ status: g('status') === 'PENDING' ? null : 'PENDING' })} className={`rounded-lg border bg-surface p-3 text-left hover:border-link ${g('status') === 'PENDING' ? 'border-2 border-navy' : 'border-line'}`}><b className="block text-2xl text-navy">{d.pending}</b>{t('status.dpia.PENDING')}</button></div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">{d.matrix.levels.map((l, i) => { const on = g('residual') === String(i + 1); return <button key={i} type="button" aria-pressed={on} onClick={() => put({ residual: on ? null : i + 1, highResidual: null })} className={`rounded-lg border bg-surface p-3 text-left hover:border-brand ${on ? 'border-2 border-brand' : 'border-line'}`}><b className="block text-2xl">{d.levels[i]}</b><span className="mt-1 inline-block rounded px-2 text-[13px] font-bold" style={{ backgroundColor: l.color, color: textOn(l.color) }}>{l.name}</span></button>; })}
+            <button type="button" aria-pressed={g('status') === 'PENDING'} onClick={() => put({ status: g('status') === 'PENDING' ? null : 'PENDING' })} className={`rounded-lg border bg-surface p-3 text-left hover:border-brand ${g('status') === 'PENDING' ? 'border-2 border-brand' : 'border-line'}`}><b className="block text-2xl">{d.pending}</b>{t('status.dpia.PENDING')}</button></div>
           <div className="flex flex-wrap gap-2"><Text aria-label={t('dpia.search')} placeholder={t('dpia.search')} value={text} onChange={setText} max={120} className="sm:max-w-64" />
             {pick('process', t('field.dpia.processName'), t('dpia.anyProcess'), d.processes.map((p) => ({ value: p, label: p })))}{pick('inherent', t('field.dpia.inherentRisk'), t('dpia.anyInherent'), levels)}{pick('residual', t('field.dpia.residualRisk'), t('dpia.anyResidual'), levels)}{pick('status', t('ui.status'), t('dpia.anyStatus'), DPIA_STATUS.map((s) => ({ value: s, label: t(`status.dpia.${s}`) })))}{pick('nature', t('dpia.nature'), t('dpia.anyNature'), [{ value: 'personal', label: t('dpia.personal') }, { value: 'sensitive', label: t('dpia.sensitive') }])}
             {filtered && <Btn kind="link" onClick={() => { setText(''); setSp({}); }}>{t('ui.clearFilters')}</Btn>}</div>

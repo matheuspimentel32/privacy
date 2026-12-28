@@ -23,6 +23,8 @@ test('instalação: root troca a senha, cadastra o autenticador, configura e ati
   await page.getByRole('button', { name: 'Salvar rascunho' }).click(); await expect(page.getByText('Ainda não testado.')).toBeVisible(); await page.getByRole('button', { name: 'Testar' }).click(); await page.locator('button[value="admin"]').click();
   await expect(page.getByText('Teste concluído.')).toBeVisible(); await fits(page, 'autenticação');
   await page.getByRole('button', { name: 'Ativar' }).click(); await d.getByLabel('Digite ATIVAR para confirmar').fill('ATIVAR'); await d.getByRole('button', { name: 'Ativar' }).click();
-  await expect(page).toHaveURL(/entrar/); await expect(page.getByLabel('Usuário')).toHaveCount(0);
+  // A root segue como conta de emergência: a sessão continua e, na entrada, ela fica na seção recolhida.
+  await expect(page.getByText('Configuração ativada.')).toBeVisible(); await expect(page.getByText('Conta root em uso.')).toBeVisible(); await page.getByRole('button', { name: 'Sair', exact: true }).click();
+  await expect(page).toHaveURL(/entrar/); await expect(page.getByRole('link', { name: 'Entrar com a Microsoft' })).toBeVisible(); await expect(page.getByLabel('Usuário')).toBeHidden(); await page.getByText('Conta de emergência').click(); await accessible(page, 'conta de emergência'); await page.getByLabel('Usuário').fill('root'); await page.getByLabel('Senha').fill(password); await page.getByRole('button', { name: 'Entrar' }).click(); await expect(page.getByLabel('Código do autenticador')).toBeVisible();
   await login(page, 'admin'); expect(problems).toEqual([]);
 });

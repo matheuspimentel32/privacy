@@ -33,7 +33,7 @@ describe('de onde, quem, o quê e com qual resultado', () => {
   });
   it('separa pessoa não identificada de ação do próprio sistema', async () => {
     const [e] = await during(() => anon('/api/dashboard')); expect(e).toMatchObject({ action: 'session_invalid', actorType: 'anonymous', result: 'denied', httpStatus: 401 });
-    expect(await h.c.auditEvent.findFirstOrThrow({ where: { action: 'system_started' } })).toMatchObject({ actorType: 'system', ip: null, after: { version: '1.0.0', environment: 'DEV', keyId: 't1', breakGlass: false, logLevel: 'silent' } });
+    expect(await h.c.auditEvent.findFirstOrThrow({ where: { action: 'system_started' } })).toMatchObject({ actorType: 'system', ip: null, after: { version: '1.0.0', environment: 'DEV', keyId: 't1', breakGlass: true, logLevel: 'silent' } });
     expect((await auditor.get(`/audit?actor=${encodeURIComponent('não identificado')}`)).body.items.every((x: { actorType: string }) => x.actorType === 'anonymous')).toBe(true);
   });
   it('conferir a própria sessão na tela de entrada não enche a trilha', async () => expect(await during(() => anon('/api/auth/me'))).toEqual([]));

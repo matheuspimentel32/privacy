@@ -16,7 +16,7 @@ export function NoticesPage() {
   const unread = (load.data ?? []).filter((n) => !n.read).map((n) => n.key).slice(0, 200);
   return (
     <Page title={t('notices.title')} actions={unread.length > 0 && <Btn disabled={busy} onClick={() => void read(unread)}>{t('notices.readAll')}</Btn>}><ErrorNote error={error} />
-      <Loaded load={load}>{(l) => (l.length ? <ul className="flex flex-col gap-2">{l.map((n) => <li key={n.key} className={`card flex flex-wrap items-center gap-3 p-3! ${n.read ? '' : 'border-l-4 border-l-blue'}`}><Link to={n.path} onClick={(e) => { if (!n.read) { e.preventDefault(); void read([n.key]).then(() => go(n.path)); } }} className="min-w-0 flex-1 break-words py-2">{!n.read && <span className="sr-only">{t('notices.unread')} </span>}{text(n)}</Link>{!n.read && <Btn kind="link" onClick={() => void read([n.key])}>{t('notices.read')}</Btn>}</li>)}</ul> : <Empty>{t('notices.empty')}</Empty>)}</Loaded>
+      <Loaded load={load}>{(l) => (l.length ? <ul className="flex flex-col gap-2">{l.map((n) => <li key={n.key} className={`card flex flex-wrap items-center gap-3 p-3! ${n.read ? '' : 'border-l-4 border-l-brand'}`}><Link to={n.path} onClick={(e) => { if (!n.read) { e.preventDefault(); void read([n.key]).then(() => go(n.path)); } }} className="min-w-0 flex-1 break-words py-2">{!n.read && <span className="sr-only">{t('notices.unread')} </span>}{text(n)}</Link>{!n.read && <Btn kind="link" onClick={() => void read([n.key])}>{t('notices.read')}</Btn>}</li>)}</ul> : <Empty>{t('notices.empty')}</Empty>)}</Loaded>
     </Page>
   );
 }

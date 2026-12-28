@@ -85,7 +85,7 @@ describe('entrada maliciosa', () => {
 describe('partida segura', () => {
   const ok = { APP_ENV: 'PRD', APP_BASE_URL: 'https://privacy.example', DATABASE_URL: 'postgresql://a:b@c/d?sslmode=verify-full', CONFIG_ENCRYPTION_KEY: `k1:${Buffer.alloc(32, 1).toString('base64')}`, SESSION_SECRET: 'x'.repeat(40), S3_REGION: 'r', S3_BUCKET: 'b', AUDIT_BUCKET: 'a' };
   it('aceita a configuração completa', () => expect(loadEnv(ok).APP_ENV).toBe('PRD'));
-  it.each([['sem segredo', { SESSION_SECRET: '' }], ['chave curta', { CONFIG_ENCRYPTION_KEY: 'k1:YQ==' }], ['http', { APP_BASE_URL: 'http://privacy.example' }], ['banco sem TLS verificado', { DATABASE_URL: 'postgresql://a:b@c/d' }], ['TLS desligado', { NODE_TLS_REJECT_UNAUTHORIZED: '0' }], ['modo sem login', { AUTH_MODE: 'dev' }], ['root sem ADR', { BREAKGLASS_ENABLED: 'true' }], ['DEV fora de localhost', { APP_ENV: 'DEV' }]])('não sobe: %s', (_n, o) => expect(() => loadEnv({ ...ok, ...o })).toThrow(/Configuração/));
+  it.each([['sem segredo', { SESSION_SECRET: '' }], ['chave curta', { CONFIG_ENCRYPTION_KEY: 'k1:YQ==' }], ['http', { APP_BASE_URL: 'http://privacy.example' }], ['banco sem TLS verificado', { DATABASE_URL: 'postgresql://a:b@c/d' }], ['TLS desligado', { NODE_TLS_REJECT_UNAUTHORIZED: '0' }], ['modo sem login', { AUTH_MODE: 'dev' }], ['parâmetro da root inválido', { BREAKGLASS_ENABLED: 'talvez' }], ['DEV fora de localhost', { APP_ENV: 'DEV' }]])('não sobe: %s', (_n, o) => expect(() => loadEnv({ ...ok, ...o })).toThrow(/Configuração/));
 });
 
 describe('textos', () => {

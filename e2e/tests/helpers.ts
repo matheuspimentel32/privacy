@@ -3,7 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 export async function login(page: Page, user: string, to = '/'): Promise<void> {
   await page.goto(`/entrar?returnTo=${encodeURIComponent(to)}`);
-  await page.getByRole('link', { name: 'Entrar com a conta Microsoft' }).click();
+  await page.getByRole('link', { name: 'Entrar com a Microsoft' }).click();
   await page.locator(`button[value="${user}"]`).click();
   await expect(page.getByRole('button', { name: 'Sair', exact: true })).toBeVisible();
 }

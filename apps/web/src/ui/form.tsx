@@ -4,10 +4,11 @@ import { fold } from '@csd/shared';
 import { useI18n } from '../lib/i18n.js';
 
 const KIND = {
-  primary: 'bg-navy text-white border-navy hover:bg-navy-2 font-bold', secondary: 'bg-white text-navy border-field hover:bg-canvas', danger: 'bg-red text-white border-red hover:brightness-90 font-bold', link: 'btn-link border-transparent text-link underline underline-offset-2 hover:bg-canvas',
+  primary: 'bg-brand text-white border-brand hover:bg-brand-dark font-bold', secondary: 'bg-white text-link border-brand hover:bg-blue-soft font-bold', danger: 'bg-red text-white border-red hover:brightness-90 font-bold', link: 'btn-link border-transparent text-link underline underline-offset-2 hover:bg-canvas',
 } as const;
+export const btnClass = (kind: keyof typeof KIND = 'secondary'): string => `inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-4 py-2 disabled:opacity-55 ${kind === 'link' ? '' : 'no-underline'} ${KIND[kind]}`;
 export function Btn({ kind = 'secondary', className = '', type = 'button', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: keyof typeof KIND }) {
-  return <button type={type} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-4 py-2 text-[15px] disabled:opacity-55 ${KIND[kind]} ${className}`} {...p} />;
+  return <button type={type} className={`${btnClass(kind)} ${className}`} {...p} />;
 }
 /** Ícone "i": abre a explicação ao clicar, sem depender do mouse parado. */
 export function InfoTip({ text, label }: { text: string; label: string }) {
@@ -25,7 +26,7 @@ export function Field({ label, help, hint, required, error, children, group }: {
   const title = <>{label}{required && <span aria-hidden className="text-red"> *</span>}</>;
   return (
     <div role={group ? 'group' : undefined} aria-labelledby={group ? `${id}-l` : undefined} className="flex min-w-0 flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-2 font-bold text-navy">{group ? <span id={`${id}-l`}>{title}</span> : <label htmlFor={id}>{title}</label>}{help && <InfoTip text={help} label={label} />}</div>
+      <div className="flex flex-wrap items-center gap-2 font-bold">{group ? <span id={`${id}-l`}>{title}</span> : <label htmlFor={id}>{title}</label>}{help && <InfoTip text={help} label={label} />}</div>
       {children({ id, 'aria-invalid': !!error, 'aria-describedby': describe, required })}
       {hint && <p id={`${id}-h`} className="text-sm text-muted">{hint}</p>}
       {error && <p id={`${id}-e`} className="text-sm font-bold text-red">{error === 'REQUIRED' ? t('issue.REQUIRED') : error}</p>}
@@ -47,8 +48,8 @@ export function Choice<V extends string>({ value, onChange, options, name, disab
   return (
     <div className="flex flex-wrap gap-2">
       {options.map((o) => (
-        <label key={o.value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue ${value === o.value ? 'border-navy bg-blue-soft font-bold' : 'border-field bg-white'}`}>
-          <input type="radio" name={group} disabled={disabled} checked={value === o.value} onChange={() => onChange(o.value)} className="size-4 accent-navy" /><span>{o.label}{o.help && <span className="block text-sm font-normal text-muted">{o.help}</span>}</span>
+        <label key={o.value} className={`field-box flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 ${value === o.value ? 'border-brand bg-blue-soft font-bold' : 'border-field bg-white'}`}>
+          <input type="radio" name={group} disabled={disabled} checked={value === o.value} onChange={() => onChange(o.value)} className="size-4 accent-brand" /><span>{o.label}{o.help && <span className="block text-sm font-normal text-muted">{o.help}</span>}</span>
         </label>
       ))}
     </div>
@@ -58,7 +59,7 @@ export function YesNo({ value, onChange, disabled }: { value: boolean | null; on
   const { t } = useI18n();
   return <Choice value={value === null ? null : value ? 'y' : 'n'} onChange={(v) => onChange(v === 'y')} options={[{ value: 'y', label: t('ui.yes') }, { value: 'n', label: t('ui.no') }]} {...(disabled ? { disabled } : {})} />;
 }
-export const Check = ({ checked, onChange, children, disabled }: { checked: boolean; onChange(v: boolean): void; children: ReactNode; disabled?: boolean }) => <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5 shrink-0 accent-navy" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} /><span>{children}</span></label>;
+export const Check = ({ checked, onChange, children, disabled }: { checked: boolean; onChange(v: boolean): void; children: ReactNode; disabled?: boolean }) => <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5 shrink-0 accent-brand" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} /><span>{children}</span></label>;
 
 export interface Option { id: number; name: string; description?: string; descriptionSensitive?: string; appliesCommon?: boolean; appliesSensitive?: boolean; marker?: string | null }
 /** Item da lista, com id, ou texto digitado, que vira sugestão. */
@@ -92,7 +93,7 @@ export function Combo({ value, onChange, options, single, allowNew, describe, id
   };
   return (
     <div ref={box} className="relative">
-      <div onClick={() => { setOpen(true); input.current?.focus(); }} className={`flex min-h-11 cursor-text flex-wrap items-center gap-1.5 rounded-md border bg-white px-2 py-1.5 pr-9 has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-blue ${aria['aria-invalid'] ? 'border-2 border-red' : 'border-field'}`}>
+      <div onClick={() => { setOpen(true); input.current?.focus(); }} className={`field-box flex min-h-11 cursor-text flex-wrap items-center gap-1.5 rounded-md border bg-white px-2 py-1.5 pr-9 ${aria['aria-invalid'] ? 'border-2 border-red' : 'border-field'}`}>
         {value.map((v) => (
           <span key={'id' in v ? v.id : v.text} className="inline-flex max-w-full items-center rounded-md bg-blue-soft pl-2 text-sm"><span className="min-w-0 break-words py-1">{v.name}{'text' in v && <em className="ml-1 text-muted">{t('ui.new')}</em>}</span>
             <button type="button" aria-label={t('ui.removeItem', { name: v.name })} onClick={(e) => { e.stopPropagation(); remove(v); }} className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-line"><X aria-hidden className="size-4" /></button></span>

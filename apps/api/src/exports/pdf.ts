@@ -1,7 +1,7 @@
 import PDFDocument from 'pdfkit';
 import { formatDay, today } from '@csd/shared';
 
-const NAVY = '#002435', LINE = '#DDE1E7', INK = '#323232';
+const NAVY = '#1F4E79', LINE = '#D5DBE3', INK = '#1D2430';
 export interface PdfReport { title: string; subtitle: string; landscape: boolean; head: string[]; widths: number[]; rows: string[][]; logo: { body: Buffer; dark: boolean; width: number; height: number } | null }
 /** Tabela com cabeçalho repetido em cada página. Fonte embutida equivalente à Arial, sem recurso externo. */
 export function renderPdf(r: PdfReport): Promise<Buffer> {

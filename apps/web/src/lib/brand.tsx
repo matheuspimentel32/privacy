@@ -18,8 +18,8 @@ export function BrandProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={useMemo(() => ({ ...brand, reload }), [brand, reload])}>{children}</Ctx.Provider>;
 }
 /** Logotipo enviado, sobre o fundo em que ele se lê, ou o nome por extenso. */
-export function BrandMark({ src, dark, className = '' }: { src: string; dark: boolean; className?: string }) {
-  return <span className={`inline-flex max-w-full items-center rounded-md px-2 py-1 ${dark ? 'bg-navy' : 'bg-white'} ${className}`}><img src={src} alt="CSD BR" className="max-h-10 max-w-full object-contain" /></span>;
+export function BrandMark({ src, dark, small, className = '' }: { src: string; dark: boolean; small?: boolean; className?: string }) {
+  return <span className={`inline-flex max-w-full items-center rounded-md ${small ? 'px-1.5 py-1' : 'px-2 py-1'} ${dark ? 'bg-bar' : 'bg-white'} ${className}`}><img src={src} alt="CSD BR" className={`${small ? 'max-h-7 max-w-28' : 'max-h-14 max-w-full'} object-contain`} /></span>;
 }
 
 const MAX_FILE = 5 * 1024 * 1024, MAX_OUT = 512 * 1024, TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'];

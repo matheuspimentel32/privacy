@@ -36,7 +36,7 @@ O sistema não sobe com configuração incompleta ou insegura e informa o nome d
 
 2. Atribuir ao aplicativo os grupos de perfil e de departamento. Quem estiver em mais de 150 grupos atribuídos não recebe a lista na declaração SAML.
 3. No sistema, em Administração, Segurança, Grupos: vincular o grupo de administradores. Sem ele, o SSO não ativa.
-4. Em Administração, Autenticação: ler os metadados, salvar o rascunho, testar e ativar. Com o SSO ativo, a root é desligada.
+4. Em Administração, Autenticação: ler os metadados, salvar o rascunho, testar e ativar. A root continua disponível, na seção "Conta de emergência" da entrada.
 
 ## 5. Cadastros
 1. Importar listas e departamentos por CSV.
@@ -47,7 +47,9 @@ O sistema não sobe com configuração incompleta ou insegura e informa o nome d
 5. Uma pessoa autorizada importa o inventário real, no ambiente autorizado.
 
 ## Emergência: SSO fora do ar
-Definir `BREAKGLASS_ENABLED=true` e `BREAKGLASS_ADR_REF` com a ADR que autoriza, reiniciar e usar a root. Depois, desligar e trocar a senha.
+Na entrada, abrir "Conta de emergência" e usar a root, com a senha do cofre e o código do autenticador. Cada uso gera evento crítico e aviso. Depois do uso, trocar a senha: `node dist/cli/root-reset.js`.
+
+Para desligar a root enquanto o SSO estiver ativo: `BREAKGLASS_ENABLED=false` e reiniciar.
 
 ## Trocar a chave de cifra
 Colocar a nova na frente: `k2:<nova>,k1:<antiga>`. A primeira cifra; as demais só decifram. Antes de retirar a antiga: refazer o cadastro da root (`root-reset.js`), que regrava o segredo do autenticador, e gerar novas cópias, porque as assinadas pela chave antiga deixam de ser aceitas.

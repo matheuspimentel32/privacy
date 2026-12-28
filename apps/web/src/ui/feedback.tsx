@@ -11,8 +11,8 @@ export const issueText = (t: T, code: string): string => { const k = `issue.${co
 export const issueOf = (t: T, issues: Issue[], field: string): string | undefined => { const i = issues.find((x) => x.field === field || x.field.startsWith(`${field}.`)); return i && issueText(t, i.code); };
 
 export function Note({ tone = 'info', children, role }: { tone?: 'info' | 'warn' | 'error' | 'ok'; children: ReactNode; role?: 'alert' | 'status' }) {
-  const s = { info: ['border-blue bg-blue-soft', Info], warn: ['border-amber bg-amber-soft', AlertTriangle], error: ['border-red bg-red-soft', AlertTriangle], ok: ['border-green-text bg-green-soft', CheckCircle2] } as const, [cls, Icon] = s[tone];
-  return <div role={role} className={`flex gap-2 rounded-r-md border-l-4 px-3 py-2 text-sm ${cls}`}><Icon aria-hidden className="mt-0.5 size-4 shrink-0" /><div className="min-w-0 break-words">{children}</div></div>;
+  const s = { info: ['border-brand bg-blue-soft', Info], warn: ['border-amber bg-amber-soft', AlertTriangle], error: ['border-red bg-red-soft', AlertTriangle], ok: ['border-green-text bg-green-soft', CheckCircle2] } as const, [cls, Icon] = s[tone];
+  return <div role={role} className={`flex gap-2 rounded-r-md border-l-4 px-3 py-2 text-[15px] ${cls}`}><Icon aria-hidden className="mt-0.5 size-4 shrink-0" /><div className="min-w-0 break-words">{children}</div></div>;
 }
 export const ErrorNote = ({ error }: { error: ApiError | undefined | null }) => { const { t } = useI18n(); return error ? <Note tone="error" role="alert">{errorText(t, error)}</Note> : null; };
 
@@ -41,7 +41,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={value}>
       {children}
-      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-3">{msg && <div key={msg.n} className="pointer-events-auto flex items-center gap-2 rounded-md bg-navy px-4 py-3 text-sm text-white"><CheckCircle2 aria-hidden className="size-4 text-green" />{msg.text}</div>}</div>
+      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-3">{msg && <div key={msg.n} className="pointer-events-auto flex items-center gap-2 rounded-md bg-ink px-4 py-3 text-white"><CheckCircle2 aria-hidden className="size-4 text-green" />{msg.text}</div>}</div>
       <Dialog title={ask?.title ?? ''} open={!!ask} onClose={() => answer(false)}>
         <div>{ask?.text}</div>
         <div className="flex flex-wrap justify-end gap-2"><Btn onClick={() => answer(false)}>{t('ui.cancel')}</Btn><Btn kind={ask?.danger ? 'danger' : 'primary'} onClick={() => answer(true)}>{ask?.action}</Btn></div>

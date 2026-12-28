@@ -1,9 +1,9 @@
 import { type ComponentType, useEffect, useRef, useState } from 'react';
-import { Bell, Database, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings, ShieldCheck, UserRound, Users, X } from 'lucide-react';
+import { Bell, Database, LayoutDashboard, LogOut, Menu, Search, Settings, ShieldCheck, TriangleAlert, UserRound, Users, X } from 'lucide-react';
 import { createBrowserRouter, Link, Navigate, NavLink, Outlet, useLocation, useRouteError } from 'react-router';
 import type { ModuleKey } from '@csd/shared';
 import { api, ApiError } from './lib/api.js';
-import { BrandMark, BrandProvider, logoUrl, useBrand } from './lib/brand.js';
+import { BrandProvider } from './lib/brand.js';
 import { clearDrafts } from './lib/hooks.js';
 import { useI18n } from './lib/i18n.js';
 import { SessionProvider, useMe, useSession } from './lib/session.js';
@@ -12,6 +12,7 @@ import { AuditPage } from './pages/admin/audit.js';
 import { BrandPage } from './pages/admin/brand.js';
 import { BackupPage } from './pages/admin/backup.js';
 import { AdminHome } from './pages/admin/home.js';
+import { adminGroups } from './pages/admin/menu.js';
 import { ListPage, RecordsPage } from './pages/admin/records.js';
 import { NotificationSettingsPage, SecurityPage } from './pages/admin/security.js';
 import { SettingsPage } from './pages/admin/settings.js';
@@ -25,51 +26,47 @@ import { LoginPage, RootSetupPage } from './pages/login.js';
 import { LookupPage } from './pages/lookup.js';
 import { AccessPage, NoticesPage } from './pages/personal.js';
 import { RequestDetailPage, RequestFormPage, RequestListPage } from './pages/requests.js';
+import { TopBar } from './ui/bar.js';
 import { Loading, NotFound } from './ui/data.js';
 import { ErrorNote, FeedbackProvider, Note } from './ui/feedback.js';
-import { Btn, Select } from './ui/form.js';
+import { Btn } from './ui/form.js';
 
 const MENU: { to: string; module: ModuleKey; icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }> }[] = [
   { to: '/', module: 'dashboard', icon: LayoutDashboard }, { to: '/inventario', module: 'inventory', icon: Database }, { to: '/consulta', module: 'lookup', icon: Search },
   { to: '/dpias', module: 'dpia', icon: ShieldCheck }, { to: '/titulares', module: 'requests', icon: Users }, { to: '/administracao', module: 'admin', icon: Settings },
 ];
-export function LanguageSelect({ dark }: { dark?: boolean }) {
-  const { locale, setLocale, t } = useI18n();
-  return <Select aria-label={t('ui.language')} value={locale} onChange={(v) => v && setLocale(v)} options={[{ value: 'pt-BR', label: 'Português' }, { value: 'en-US', label: 'English' }]} className={`w-auto! ${dark ? 'border-white!' : ''}`} />;
-}
 function Shell() {
-  const me = useMe(), { t } = useI18n(), { counters, refreshCounters } = useSession(), loc = useLocation(), { logo, symbol } = useBrand(), [open, setOpen] = useState(false), [slim, setSlim] = useState(() => localStorage.getItem('csd.menu') === 'slim'), main = useRef<HTMLElement>(null);
+  const me = useMe(), { t } = useI18n(), { counters, refreshCounters } = useSession(), loc = useLocation(), [open, setOpen] = useState(false), [slim, setSlim] = useState(() => localStorage.getItem('csd.menu') === 'slim'), main = useRef<HTMLElement>(null), closer = useRef<HTMLButtonElement>(null), opener = useRef<HTMLButtonElement>(null);
   const sees = (m: ModuleKey) => me.levels[m] > 0 || (m === 'admin' && me.levels.audit > 0), [path, setPath] = useState(loc.pathname);
   if (path !== loc.pathname) { setPath(loc.pathname); setOpen(false); }
   useEffect(() => { refreshCounters(); main.current?.focus(); window.scrollTo(0, 0); }, [loc.pathname, refreshCounters]);
+  useEffect(() => { if (open) closer.current?.focus(); }, [open]);
   const exit = async () => { clearDrafts(); const r = await api.post<{ redirect: string }>('/auth/logout').catch(() => ({ redirect: '/entrar' })); location.assign(r.redirect); };
   // O rótulo de classificação não aparece no Inventário, por decisão registrada na especificação (seção 18).
-  const toggle = () => { localStorage.setItem('csd.menu', slim ? 'wide' : 'slim'); setSlim(!slim); };
+  const toggle = () => { localStorage.setItem('csd.menu', slim ? 'wide' : 'slim'); setSlim(!slim); }, close = () => { setOpen(false); opener.current?.focus(); };
+  const item = ({ isActive }: { isActive: boolean }) => `flex min-h-11 items-center gap-3 border-l-4 px-4 py-2 text-ink no-underline ${isActive ? 'border-green bg-blue-soft font-bold' : 'border-transparent hover:bg-canvas'}`, hide = slim ? 'lg:sr-only' : '';
   return (
-    <div className="min-h-screen lg:flex">
+    <div className="min-h-screen">
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-white focus:p-3">{t('ui.skip')}</a>
-      {open && <div aria-hidden className="fixed inset-0 z-30 bg-navy/60 lg:hidden" onClick={() => setOpen(false)} />}
-      <aside className={`on-dark fixed inset-y-0 left-0 z-40 w-60 flex-col bg-navy text-white lg:sticky lg:top-0 lg:flex lg:h-screen ${open ? 'flex' : 'hidden'} ${slim ? 'lg:w-16' : ''}`}>
-        <div className="flex min-h-16 items-center justify-between px-4"><Link to="/" className="flex min-w-0 items-center gap-3 py-2 text-white no-underline">{symbol && <img src={logoUrl(symbol, 'symbol')} alt="" className={`h-8 w-8 shrink-0 object-contain ${symbol.dark ? '' : 'rounded bg-white p-0.5'}`} />}
-          <span className="min-w-0"><span className={`block text-lg font-bold leading-tight ${slim ? 'lg:sr-only' : ''}`}>{logo && !symbol ? <BrandMark src={logoUrl(logo)} dark={logo.dark} className={logo.dark ? 'px-0!' : ''} /> : 'CSD BR'}</span><span className={`block text-sm ${slim ? 'lg:sr-only' : ''}`}>{t('app.name')}</span></span></Link>
-          <button type="button" aria-label={t('ui.closeMenu')} onClick={() => setOpen(false)} className="grid size-11 place-items-center lg:hidden"><X aria-hidden /></button></div>
-        <nav aria-label={t('ui.menu')} className="flex-1 overflow-y-auto"><ul>{MENU.filter((x) => sees(x.module)).map(({ to, module, icon: Icon }) => (
-          <li key={to}><NavLink to={to} end={to === '/'} title={slim ? t(`module.${module}`) : undefined} className={({ isActive }) => `flex min-h-12 items-center gap-3 border-l-[3px] px-4 text-white no-underline hover:bg-navy-2 ${isActive ? 'border-green bg-navy-2 font-bold' : 'border-transparent'}`}><Icon aria-hidden className="size-5 shrink-0" /><span className={slim ? 'lg:sr-only' : ''}>{t(`module.${module}`)}</span>
-            {module === 'requests' && counters.requests > 0 && <span className={`ml-auto rounded-full bg-green px-2 text-sm font-bold text-navy ${slim ? 'lg:hidden' : ''}`}>{counters.requests}<span className="sr-only"> {t('ui.openRequests')}</span></span>}</NavLink></li>
-        ))}</ul></nav>
-        <button type="button" onClick={toggle} className="hidden min-h-12 items-center gap-3 px-5 text-left hover:bg-navy-2 lg:flex">{slim ? <PanelLeftOpen aria-hidden className="size-5" /> : <PanelLeftClose aria-hidden className="size-5" />}<span className={slim ? 'sr-only' : ''}>{t(slim ? 'ui.expandMenu' : 'ui.collapseMenu')}</span></button>
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex min-h-16 flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2 sm:px-5">
-          <button type="button" aria-label={t('ui.openMenu')} aria-expanded={open} onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded-md hover:bg-canvas lg:hidden"><Menu aria-hidden /></button>
-          {me.environment !== 'PRD' && <span className="rounded-md bg-amber-soft px-2 py-1 text-sm font-bold text-amber">{me.environment}</span>}
-          <div className="ml-auto flex flex-wrap items-center gap-1"><LanguageSelect />
-            <Link to="/avisos" aria-label={t('ui.notices', { n: counters.notices })} className="relative grid size-11 place-items-center rounded-md text-navy hover:bg-canvas"><Bell aria-hidden className="size-5" />{counters.notices > 0 && <span aria-hidden className="absolute right-0.5 top-0.5 min-w-5 rounded-full bg-red px-1 text-center text-xs font-bold text-white">{counters.notices > 99 ? '99+' : counters.notices}</span>}</Link>
-            <Link to="/meu-acesso" className="flex min-h-11 max-w-56 items-center gap-2 rounded-md px-2 text-navy no-underline hover:bg-canvas"><UserRound aria-hidden className="size-5 shrink-0" /><span className="hidden truncate sm:inline">{me.name}</span><span className="sr-only">{t('access.title')}</span></Link>
-            <button type="button" onClick={() => void exit()} aria-label={t('ui.logout')} className="grid size-11 place-items-center rounded-md hover:bg-canvas"><LogOut aria-hidden className="size-5" /></button></div>
-        </header>
-        {me.kind === 'root' && <div className="bg-red px-4 py-2 text-sm font-bold text-white">{t('root.banner')}</div>}
-        <main id="conteudo" ref={main} tabIndex={-1} className="min-w-0 flex-1 p-3 outline-none sm:p-5"><Outlet /></main>
+      <TopBar home badge={me.environment !== 'PRD' && <span className="rounded-md bg-amber-soft px-1 py-0.5 text-xs font-bold text-amber sm:px-2 sm:text-sm">{me.environment}</span>}
+        before={<><button ref={opener} type="button" aria-label={t('ui.openMenu')} aria-expanded={open} onClick={() => setOpen(true)} className="grid size-11 shrink-0 place-items-center rounded-md hover:bg-bar-2 lg:hidden"><Menu aria-hidden /></button>
+          <button type="button" aria-label={t(slim ? 'ui.expandMenu' : 'ui.collapseMenu')} onClick={toggle} className="hidden size-11 shrink-0 place-items-center rounded-md hover:bg-bar-2 lg:grid"><Menu aria-hidden /></button></>}>
+        <Link to="/avisos" aria-label={t('ui.notices', { n: counters.notices })} className="relative grid size-11 place-items-center rounded-md text-white hover:bg-bar-2"><Bell aria-hidden className="size-5" />{counters.notices > 0 && <span aria-hidden className="absolute right-0.5 top-0.5 min-w-5 rounded-full bg-green px-1 text-center text-xs font-bold text-ink">{counters.notices > 99 ? '99+' : counters.notices}</span>}</Link>
+      </TopBar>
+      {me.kind === 'root' && <div className="flex items-center gap-2 border-b border-amber bg-amber-soft px-4 py-2 font-bold text-amber"><TriangleAlert aria-hidden className="size-5 shrink-0" />{t('root.banner')}</div>}
+      <div className="lg:flex">
+        {open && <div aria-hidden className="fixed inset-0 z-40 bg-ink/60 lg:hidden" onClick={close} />}
+        <aside onKeyDown={(e) => { if (open && e.key === 'Escape') close(); }} className={`fixed inset-y-0 left-0 z-50 flex w-60 shrink-0 flex-col border-r border-line bg-surface transition-[translate,visibility] duration-200 lg:visible lg:sticky lg:top-[60px] lg:z-10 lg:h-[calc(100vh-60px)] lg:translate-x-0 ${open ? '' : 'invisible -translate-x-full'} ${slim ? 'lg:w-16' : ''}`}>
+          <div className="flex justify-end p-2 lg:hidden"><button ref={closer} type="button" aria-label={t('ui.closeMenu')} onClick={close} className="grid size-11 place-items-center rounded-md hover:bg-canvas"><X aria-hidden /></button></div>
+          <nav aria-label={t('ui.menu')} className="flex-1 overflow-y-auto lg:pt-3"><ul className="flex flex-col gap-0.5">{MENU.filter((x) => sees(x.module)).map(({ to, module, icon: Icon }) => (
+            <li key={to}><NavLink to={to} end={to === '/' || module === 'admin'} title={slim ? t(`module.${module}`) : undefined} className={item}><Icon aria-hidden className="size-5 shrink-0 text-muted" /><span className={hide}>{t(`module.${module}`)}</span>
+              {module === 'requests' && counters.requests > 0 && <span className={`ml-auto rounded-full bg-green px-2 text-sm font-bold text-ink ${slim ? 'lg:hidden' : ''}`}>{counters.requests}<span className="sr-only"> {t('ui.openRequests')}</span></span>}</NavLink>
+              {module === 'admin' && loc.pathname.startsWith(to) && <div className={`pb-2 ${slim ? 'lg:hidden' : ''}`}>{adminGroups(me.levels).map((g) => <div key={g.key}><p id={`grupo-${g.key}`} className="px-4 pb-1 pt-3 text-xs font-bold uppercase tracking-wide text-muted">{t(`admin.group.${g.key}`)}</p><ul aria-labelledby={`grupo-${g.key}`}>{g.items.map((x) => <li key={x.key}><NavLink to={x.to} className={item}>{t(`admin.${x.key}`)}</NavLink></li>)}</ul></div>)}</div>}</li>
+          ))}<li><NavLink to="/meu-acesso" title={slim ? t('access.title') : undefined} className={item}><UserRound aria-hidden className="size-5 shrink-0 text-muted" /><span className={hide}>{t('access.title')}</span></NavLink></li></ul></nav>
+          <div className="border-t border-line py-2"><p className={`break-words px-4 pt-1 font-bold ${hide}`}>{me.name}</p>
+            <button type="button" onClick={() => void exit()} className="flex min-h-11 w-full items-center gap-3 border-l-4 border-transparent px-4 text-left text-link hover:bg-canvas"><LogOut aria-hidden className="size-5 shrink-0" /><span className={slim ? 'lg:sr-only' : 'underline underline-offset-2'}>{t('ui.logout')}</span></button></div>
+        </aside>
+        <main id="conteudo" ref={main} tabIndex={-1} className="min-w-0 flex-1 p-4 sm:p-6"><Outlet /></main>
       </div>
     </div>
   );
