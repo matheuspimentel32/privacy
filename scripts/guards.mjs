@@ -1,5 +1,5 @@
 // Prova das travas: desliga uma por vez, em cópia temporária, e exige que algum teste falhe.
-// Uso: npm run test:guards [-- expressão]. Leva cerca de 4 minutos; a expressão limita a parte da lista. O código do projeto não é alterado.
+// Uso: npm run test:guards [-- expressão]. Leva cerca de 6 minutos; a expressão limita a parte da lista. O código do projeto não é alterado.
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -57,6 +57,19 @@ const LIST = [
   ['exportação: limite por pessoa', E, 'if (running >= p.maxExportsPerUser)', 'if (false)', 'barriers'],
   ['gravação da trilha na mesma transação', 'core/db.ts', 'await appendEvents(tx, events);', 'try { await tx.$executeRawUnsafe("SAVEPOINT x"); await appendEvents(tx, events); } catch { await tx.$executeRawUnsafe("ROLLBACK TO x"); }', 'security'],
   ['conflito de edição', 'core/db.ts', /if \(r\.count !== 1\)|if \(count !== 1\)|if \(!r\.count\)|if \(x\.count !== 1\)/, 'if (false)', 'inventory dpia admin'],
+  ['trilha: recusa registrada', 'core/http.ts', 'if (event) await', 'if (false && event) await', 'trail'],
+  ['trilha: recusas repetidas agrupadas', 'core/refusals.ts', 'if (++b.n > PER_MINUTE)', 'if (++b.n > 1e9)', 'trail'],
+  ['trilha: nome de campo inventado', 'core/refusals.ts', "? f : 'outro')", '? f : f)', 'trail'],
+  ['trilha: e-mail no endereço', 'core/audit.ts', ".replace(/[^/@]+@[^/@]+/g, '[removido]')", '', 'trail'],
+  ['trilha: número de documento no endereço', 'core/audit.ts', /\.replace\(\/\\d\{3\}.*?'\[removido\]'\)/, '', 'trail'],
+  ['trilha: leitura registrada', 'core/db.ts', "await this.log({ severity: 2, ...(typeof e === 'function' ? e(r) : e) });", '', 'trail'],
+  ['trilha: download registrado', E, "await this.db.log({ module: 'system', action: 'export_downloaded'", "void ({ module: 'system', action: 'export_downloaded'", 'trail'],
+  ['trilha: código HTTP coberto pela cadeia', 'core/audit.ts', '...(e.httpStatus !== null ? { http_status: e.httpStatus } : {}),', '', 'trail'],
+  ['trilha: aviso só para quem consulta a trilha', 'dashboard/dashboard.service.ts', 'if (access.levels.audit) for', 'for', 'trail'],
+  ['logotipo: bloco adulterado', 'admin/png.ts', /\|\| crc32\(raw\.subarray\(at \+ 4, end - 4\)\) !== raw\.readUInt32BE\(end - 4\)/, '', 'brand'],
+  ['logotipo: imagem diferente do anunciado', 'admin/png.ts', 'if (pixels.length !== expected) throw bad();', '', 'brand'],
+  ['logotipo: arquivo original descartado', 'admin/png.ts', 'return { body, width, height };', 'return { body: raw, width, height };', 'brand'],
+  ['logotipo: confirmação de identidade', 'controllers.ts', "@Put('brand/logo') @CanEdit('admin') @Reauth()", "@Put('brand/logo') @CanEdit('admin')", 'brand'],
 ].filter(([n]) => filter.test(n));
 const base = mkdtempSync(join(tmpdir(), 'csd-travas-')); let bad = 0;
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { rmSync(base, { recursive: true, force: true }); process.exit(1); });

@@ -141,6 +141,19 @@ test('administração: sugestão aprovada, parâmetro com confirmação de ident
   await page.getByLabel('Arquivo de cópia (JSON)').setInputFiles({ name: 'c.json', mimeType: 'application/json', buffer: copy }); await expect(page.getByRole('region', { name: 'O que muda' })).toBeVisible(); await page.getByLabel('Digite RESTAURAR para confirmar').first().fill('RESTAURAR'); await page.getByRole('button', { name: 'Restaurar cópia' }).click(); await expect(page.getByText('Cópia restaurada.')).toBeVisible();
 });
 
+test('administrador envia o logotipo: aparece no menu e na entrada, e volta ao texto ao remover', async ({ page }) => {
+  await login(page, 'admin', '/administracao/identidade'); await expect(page.getByText('Nenhum logotipo foi enviado.')).toBeVisible();
+  await page.getByRole('button', { name: 'Confirmar identidade' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Confirmar identidade' }).click(); await page.locator('button[value="admin"]').click(); await expect(page.getByText('Identidade confirmada.')).toBeVisible();
+  const file = page.getByLabel(/^Arquivo do logotipo/), send = (name: string, mimeType: string, text: string) => file.setInputFiles({ name, mimeType, buffer: Buffer.from(text) });
+  await send('logo.png', 'image/png', '<html>nada</html>'); await expect(page.getByRole('alert')).toBeVisible();
+  await send('logo.svg', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="60"><script>window.__xss=1</script><rect width="240" height="60" fill="#005A83"/><circle cx="30" cy="30" r="20" fill="#00DD41"/></svg>');
+  await expect(page.getByRole('heading', { name: 'Prévia' })).toBeVisible(); await page.getByRole('button', { name: 'Salvar logotipo' }).click(); await expect(page.getByText('Logotipo atualizado.')).toBeVisible(); expect(await page.evaluate(() => '__xss' in window)).toBe(false);
+  const mark = page.getByRole('complementary').getByRole('img', { name: 'CSD BR' }); await expect(mark).toBeVisible(); expect(await mark.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(100); await accessible(page, 'logotipo'); await fits(page, 'logotipo');
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/logotipo.png`, fullPage: true });
+  const out = await (await page.context().browser()!.newContext()).newPage(); await out.goto('/entrar'); await expect(out.getByRole('img', { name: 'CSD BR' })).toBeVisible(); if (process.env.E2E_SHOTS) await out.screenshot({ path: `${process.env.E2E_SHOTS}/entrada-logotipo.png` }); await out.context().close();
+  await page.getByRole('button', { name: 'Remover logotipo' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Remover logotipo' }).click(); await expect(page.getByText('Logotipo removido.')).toBeVisible(); await expect(page.getByRole('complementary').getByText('CSD BR')).toBeVisible();
+});
+
 test('auditor consulta a trilha, confere a integridade e não edita', async ({ page }) => {
   await login(page, 'auditoria', '/administracao/trilha');
   await page.getByRole('button', { name: 'Conferir integridade' }).click(); await expect(page.getByText('A trilha está íntegra.')).toBeVisible();

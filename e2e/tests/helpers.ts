@@ -58,3 +58,6 @@ Naturezas de solicitação;Acesso aos dados;;;Sim;;;
 Canais de recebimento;E-mail;;;Sim;;;
 Lista que não existe;Item;;;Sim;;;
 `;
+/** Sessão guardada de cada pessoa fictícia, para não repetir a entrada em cada tela. */
+export const state = (user: string): string => `test-results/sessao-${user}.json`;
+export const EVIL = '"><img src=x onerror=window.__xss=1><script>window.__xss=1</script>';
