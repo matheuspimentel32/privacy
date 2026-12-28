@@ -53,7 +53,7 @@ describe('envio', () => {
     const total = await h.c.siemOutbox.count(); expect(await siem.flush()).toBe(total); const ids = s.lines.map(number); expect(ids.length).toBe(total); expect(ids).toEqual([...ids].sort((a, b) => a - b)); expect(new Set(ids).size).toBe(total);
     for (const t of ['Pessoa Administradora', '@example.com']) expect(s.lines.join('\n')).not.toContain(t);
     s.lines.length = 0; expect(await siem.flush()).toBe(0); await admin.post('/admin/departments', { name: 'Departamento Novo' }); expect(await siem.flush()).toBe(1); expect(s.lines[0]).toContain('department');
-    expect((await admin.get('/admin/siem')).body.status).toMatchObject({ pending: 0, failing: false, lastError: null });
+    const v = (await admin.get('/admin/siem')).body; expect(v.status).toMatchObject({ pending: 0, failing: false, lastError: null }); expect(s.lines[0]).toContain(` ${v.source} CSD-Privacy `);
   });
   it('duas instâncias ao mesmo tempo: cada evento sai uma vez', async () => { const s = await syslog(); await save({ port: s.port }); s.lines.length = 0; const total = await h.c.siemOutbox.count({ where: { deliveredAt: null } }); expect((await Promise.all([siem.flush(), siem.flush(), siem.flush()])).reduce((a, b) => a + b)).toBe(total); expect(new Set(s.lines.map(number)).size).toBe(s.lines.length); });
   it('SIEM fora do ar: nada se perde, há um aviso e um só registro, e o envio volta sozinho', async () => {

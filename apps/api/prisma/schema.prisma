@@ -458,7 +458,7 @@ model SubjectRequest {
 model SubjectInteraction {
   id          Int            @id @default(autoincrement())
   requestId   Int            @map("request_id")
-  /// CREATED, IDENTITY_CONFIRMED, COMPANY_REPLY, HOLDER_STATEMENT, REOPENED ou CLOSED.
+  /// CREATED, IDENTITY_CONFIRMED, COMPANY_REPLY, HOLDER_STATEMENT, REOPENED, HOLDER_UPDATED, HOLDER_REMOVED ou CLOSED.
   kind        String
   text        String         @default("")
   evidenceRef String         @default("") @map("evidence_ref")

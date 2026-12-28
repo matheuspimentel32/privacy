@@ -19,7 +19,7 @@ Em 28/12/2026 o dono do produto adotou os padrões da seção 21.B e depois resp
 | P8 | DPIA do Colaborador visível ao departamento dele. Quem tem mais de um grava o primeiro | Confirmada |
 | P9 | Descartado: o sistema não faz teste de legítimo interesse. Ele continua como base legal da LGPD | Confirmada |
 | P10 | DPIA sem ligação com o inventário | Padrão em uso, sem resposta |
-| P11 | Trilha por 5 anos. SIEM: IBM QRadar, com suporte a outros produtos ([ADR 0004](0004-trilha.md)). Registros sem expurgo | Confirmada. Falta o prazo de guarda do contato do titular |
+| P11 | Trilha por 5 anos. SIEM: IBM QRadar, com suporte a outros produtos ([ADR 0004](0004-trilha.md)). Registros sem expurgo | Confirmada. Contato do titular: 10 anos, ajustável ([ADR 0013](0013-contato-do-titular.md)) |
 
 ## Alternativa descartada
 

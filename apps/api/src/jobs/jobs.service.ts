@@ -8,6 +8,7 @@ import { CryptoService } from '../core/crypto.js';
 import { errorInfo, logger } from '../core/logger.js';
 import { Refusals } from '../core/refusals.js';
 import { ExportService } from '../exports/export.service.js';
+import { RequestsService } from '../requests/requests.service.js';
 import { SiemService } from '../siem/siem.service.js';
 
 interface ExportJob { id: string; kind: string; params: Record<string, unknown> }
@@ -17,7 +18,8 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
   private boss: PgBoss | undefined;
   private timer: NodeJS.Timeout | undefined;
   constructor(@Inject(ENV) private readonly env: Env, @Inject(Db) private readonly db: Db, @Inject(ExportService) private readonly exports: ExportService, @Inject(AuditService) private readonly audit: AuditService,
-    @Inject(Refusals) private readonly refusals: Refusals, @Inject(CryptoService) private readonly crypto: CryptoService, @Inject(SiemService) private readonly siem: SiemService) {}
+    @Inject(Refusals) private readonly refusals: Refusals, @Inject(CryptoService) private readonly crypto: CryptoService, @Inject(SiemService) private readonly siem: SiemService,
+    @Inject(RequestsService) private readonly requests: RequestsService) {}
 
   async onApplicationBootstrap(): Promise<void> {
     await this.started();
@@ -31,6 +33,9 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
     await boss.work('audit-daily', () => this.guarded('audit-daily', async () => { await this.audit.checkChain(); await this.audit.archive(addDays(today(), -1)); }));
     await boss.work('cleanup', () => this.guarded('cleanup', () => this.cleanup()));
     await boss.work('siem', () => this.guarded('siem', () => this.siem.flush()));
+    await boss.work('retention', () => this.guarded('retention', () => this.requests.purgeHolders()));
+    // Uma vez por dia, de madrugada: um prazo digitado errado pode ser corrigido antes da remoção.
+    await boss.schedule('retention', '45 3 * * *', {}, { tz: 'America/Sao_Paulo' });
     await boss.schedule('siem', '* * * * *', {}, { tz: 'America/Sao_Paulo' });
     await boss.schedule('audit-daily', '15 3 * * *', {}, { tz: 'America/Sao_Paulo' });
     await boss.schedule('cleanup', '*/5 * * * *', {}, { tz: 'America/Sao_Paulo' });

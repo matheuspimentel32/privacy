@@ -7,6 +7,8 @@ export function today(now: Date = new Date()): string {
 export const toDay = (d: Date): string => d.toISOString().slice(0, 10);
 export const fromDay = (s: string): Date => new Date(`${s}T00:00:00.000Z`);
 export const addDays = (s: string, n: number): string => toDay(new Date(fromDay(s).getTime() + n * DAY));
+/** Mesmo dia, `n` anos depois. 29 de fevereiro passa a 1º de março. */
+export const addYears = (s: string, n: number): string => { const d = fromDay(s); d.setUTCFullYear(d.getUTCFullYear() + n); return toDay(d); };
 export const daysBetween = (from: string, to: string): number => Math.round((fromDay(to).getTime() - fromDay(from).getTime()) / DAY);
 export function isDay(s: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;

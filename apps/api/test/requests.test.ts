@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addDays, today } from '@csd/shared';
+import { addDays, addYears, today } from '@csd/shared';
+import { RequestsService } from '../src/requests/requests.service.js';
 import { type Client, createHarness, dep, type Harness, kit } from './harness.js';
 
 let h: Harness, k: Awaited<ReturnType<typeof kit>>, dpo: Client, cgdp: Client, a: Client, admin: Client;
@@ -44,6 +45,25 @@ describe('titulares', () => {
     const id = await create(); await dpo.post(`/requests/${id}/identity`, { version: 0 }); const text = ((await get(id)).template as string).replace(/\[[^\]]*\]/, 'os dados seguem abaixo.'); expect(text).toContain('encarregado@empresa.example');
     for (const bad of ['falso-encarregado@empresa.example', 'encarregado@empresa.example.com', 'titular@example.com']) expect((await say(id, 'COMPANY_REPLY', `${text}\n${bad}`)).body.details, bad).toEqual([{ field: 'text', code: 'HOLDER_DATA' }]);
     expect((await say(id, 'COMPANY_REPLY', text)).status).toBe(200);
+  });
+  it('prazo de guarda: nome e e-mail saem depois de 10 anos da última movimentação, sem apagar o protocolo', async () => {
+    const svc = h.service(RequestsService), name = 'Beltrana (Inventada)', email = 'beltrana@example.com', years = (n: number, days = 0) => `now() - interval '${n} years' + interval '${days} days'`;
+    const age = async (id: number, when: string) => { await h.owner.query(`UPDATE subject_request SET created_at = ${when} WHERE id = $1`, [id]); await h.owner.query(`UPDATE subject_interaction SET created_at = ${when} WHERE request_id = $1`, [id]); };
+    const answered = async () => { const id = await create({ holderName: name, holderEmail: email, description: `Pedido de BELTRANA  (inventada), cópia dos dados.` }); await dpo.post(`/requests/${id}/identity`, { version: 0 }); expect((await say(id, 'COMPANY_REPLY', `Prezada ${name}, seguem os dados.`)).status).toBe(200); return id; };
+    const [old, recent, moved, open] = [await answered(), await answered(), await answered(), await create({ holderName: name, holderEmail: email })];
+    await age(old, years(10, -2)); await age(recent, years(10, 2)); await age(moved, years(12)); await age(open, years(12)); await h.owner.query('UPDATE subject_interaction SET created_at = now() WHERE id = (SELECT max(id) FROM subject_interaction WHERE request_id = $1)', [moved]);
+    expect((await get(moved)).holderUntil).toBe(addYears(today(), 10)); expect((await get(open)).holderUntil).toBeNull(); expect(await svc.purgeHolders()).toBe(1); expect(await svc.purgeHolders()).toBe(0);
+    const r = await get(old), all = JSON.stringify(r).toLowerCase(); expect(r).toMatchObject({ holderName: '', holderEmail: '', holderUntil: null, status: 'ANSWERED', protocol: `TIT-${String(old).padStart(4, '0')}` }); expect(all).not.toContain('beltrana'); expect(all).toContain('prezada [titular removido], seguem os dados.'); expect(r.interactions.at(-1)).toMatchObject({ kind: 'HOLDER_REMOVED', by: null }); expect(r.identity).not.toBeNull();
+    for (const id of [recent, moved, open]) expect(await get(id)).toMatchObject({ holderName: name, holderEmail: email });
+    const e = await h.c.auditEvent.findFirstOrThrow({ where: { action: 'request_holder_removed' } }); expect(e).toMatchObject({ entityId: String(old), actorType: 'system', after: { years: 10 } });
+    // Reaberta depois da remoção: aceita o contato de novo e pede nova confirmação de identidade.
+    expect((await say(old, 'HOLDER_STATEMENT', 'Novo complemento.')).body.reopened).toBe(true); expect((await get(old)).can.editHolder).toBe(true); expect((await dpo.put(`/requests/${old}/holder`, { holderName: name, holderEmail: email, version: (await get(old)).version })).status).toBe(200); expect((await get(old)).identity).toBeNull();
+  });
+  it('prazo de guarda ajustável de 1 a 30 anos, só pela administração', async () => {
+    const url = '/admin/parameters/requests', put = async (n: number, c = admin) => { const cur = (await admin.get(url)).body; return c.put(url, { version: cur.version, value: { ...cur.value, holderRetentionYears: n } }); }; expect((await admin.get(url)).body.value.holderRetentionYears).toBe(10);
+    for (const n of [0, 31, 1.5]) expect((await put(n)).status, String(n)).toBe(422); expect((await put(5, dpo)).status).toBe(404);
+    const id = await create(); await dpo.post(`/requests/${id}/identity`, { version: 0 }); await say(id, 'COMPANY_REPLY', 'Resposta.'); await h.owner.query("UPDATE subject_request SET created_at = now() - interval '6 years' WHERE id = $1", [id]); await h.owner.query("UPDATE subject_interaction SET created_at = now() - interval '6 years' WHERE request_id = $1", [id]);
+    const svc = h.service(RequestsService); await svc.purgeHolders(); expect((await get(id)).holderEmail).not.toBe(''); expect((await put(5)).status).toBe(204); await svc.purgeHolders(); expect((await get(id)).holderEmail).toBe(''); expect((await put(10)).status).toBe(204);
   });
   it('recusa recebimento futuro', async () => expect((await dpo.post('/requests', k.request({ receivedAt: addDays(today(), 1) }))).status).toBe(422));
   it('exige identidade antes da resposta e segue o fluxo até encerrar', async () => {

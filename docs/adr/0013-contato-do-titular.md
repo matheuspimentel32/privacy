@@ -14,9 +14,16 @@ O dono do produto decidiu guardar nome e e-mail do titular, porque sem eles não
 - O sistema não envia e-mail. O Encarregado copia o texto e o endereço.
 - O campo "Referência do titular" saiu: existia para evitar os dois campos. O conteúdo dele passou para a referência da evidência.
 
-## Pendente
+## Prazo de guarda
 
-Por quanto tempo guardar nome e e-mail depois do encerramento. Até a definição, não há exclusão automática.
+O dono do produto definiu 10 anos, com ajuste de 1 a 30 em Administração, Configurações, Solicitações de titulares.
+
+- **Motivo:** comprovar que as informações foram prestadas. A LGPD não fixa prazo: pede finalidade e permite conservar para obrigação legal ou regulatória (art. 16) e para o exercício de direitos em processo (art. 7º, VI). O prazo geral de prescrição do Código Civil é de 10 anos (art. 205).
+- **Contagem:** da última movimentação da solicitação respondida ou encerrada. Em aberto, o contato nunca sai.
+- **Ao fim:** uma tarefa diária remove nome e e-mail e troca o nome nos textos por "[titular removido]". Protocolo, datas e respostas continuam. A remoção fica na trilha, sem o conteúdo.
+- **Reabertura depois da remoção:** o contato é informado de novo e a identidade é confirmada de novo.
+- **Limites:** apelido, nome parcial ou nome anterior a uma correção não são reconhecidos nos textos. Cópias de segurança antigas mantêm o contato até vencerem.
+- O Encarregado e o Jurídico devem confirmar o prazo.
 
 ## Alternativa descartada
 

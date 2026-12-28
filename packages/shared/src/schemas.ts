@@ -119,7 +119,9 @@ const email = z.union([z.literal(''), z.email().max(120)]);
 const optDay = z.union([z.literal(''), day]);
 /** Parâmetros editáveis pela tela. Cada grupo é gravado como um registro com versão. */
 export const PARAMETERS = {
-  requests: z.strictObject({ dueDays: z.number().int().min(1).max(365), alertDays: z.number().int().min(0).max(60), requireIdentity: z.boolean(), replyTemplate: text(4000) }),
+  requests: z.strictObject({ dueDays: z.number().int().min(1).max(365), alertDays: z.number().int().min(0).max(60), requireIdentity: z.boolean(), replyTemplate: text(4000),
+    // Com padrão: a cópia de configuração feita antes deste campo continua aceita.
+    holderRetentionYears: z.number().int().min(1).max(30).default(10) }),
   deadlines: z.strictObject({ reviewValidityDays: z.number().int().min(1).max(3650), reviewCycleStart: optDay, reviewWarningDays: z.number().int().min(0).max(365), dpiaValidityDays: z.number().int().min(1).max(3650) }),
   officer: z.strictObject({
     name: line(100), email, substituteName: line(100), substituteEmail: email, substituteUserId: id.nullable(), absenceStart: optDay, absenceEnd: optDay,
@@ -149,7 +151,7 @@ Encarregado pelo Tratamento de Dados Pessoais
 CSD BR
 {email}`;
 export const DEFAULT_PARAMETERS: Parameters = {
-  requests: { dueDays: 15, alertDays: 3, requireIdentity: true, replyTemplate: DEFAULT_REPLY },
+  requests: { dueDays: 15, alertDays: 3, requireIdentity: true, replyTemplate: DEFAULT_REPLY, holderRetentionYears: 10 },
   deadlines: { reviewValidityDays: 365, reviewCycleStart: '', reviewWarningDays: 30, dpiaValidityDays: 365 },
   officer: { name: '', email: '', substituteName: '', substituteEmail: '', substituteUserId: null, absenceStart: '', absenceEnd: '' },
   security: { idleMinutes: 30, absoluteMinutes: 480, revalidateMinutes: 30, reauthMinutes: 5, maxExportsPerUser: 2, exportExpiryMinutes: 15, requestsPerMinute: 600 },

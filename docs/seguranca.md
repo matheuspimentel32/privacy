@@ -32,7 +32,7 @@ O resultado em cada uma das 27 telas está em [owasp-por-tela.md](owasp-por-tela
 
 ## Prova das travas
 
-`npm run test:guards` desliga 76 travas, uma por vez, em cópia temporária. As 76 fazem algum teste falhar.
+`npm run test:guards` desliga 79 travas, uma por vez, em cópia temporária. As 79 fazem algum teste falhar.
 
 ## Riscos conhecidos
 
@@ -40,7 +40,7 @@ O resultado em cada uma das 27 telas está em [owasp-por-tela.md](owasp-por-tela
 |---|---|
 | Desligamento no Entra ID só vale na próxima revalidação | Intervalo parametrizável. Desativar a pessoa no sistema tem efeito imediato |
 | Limite de requisições por instância | ADR 0009 |
-| Nome e e-mail de titulares passam a existir no banco e na cópia completa em JSON | Só quem responde vê; fora da trilha, dos avisos e do SIEM; cópia restrita a administrador, com confirmação de identidade. Falta definir o prazo de guarda (ADR 0013) |
+| Nome e e-mail de titulares passam a existir no banco e na cópia completa em JSON | Só quem responde vê; fora da trilha, dos avisos e do SIEM; cópia restrita a administrador, com confirmação de identidade. Removidos 10 anos depois da última movimentação, prazo ajustável (ADR 0013) |
 | Syslog não confirma evento por evento | ADR 0004. O número do evento permite achar falha de sequência no SIEM |
 | Um administrador de banco com acesso de dono pode desligar os gatilhos | A conferência da cadeia acusa, e a cópia com Object Lock preserva o original do dia |
 | Rascunho de formulário fica no navegador durante a confirmação de identidade | Só na aba, apagado ao voltar e na saída |

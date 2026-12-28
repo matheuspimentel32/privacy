@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { addDays, containsHolderData, type CustomValues, daysBetween, fromDay, hasPlaceholder, type holderInput, type interactionInput, OPEN_REQUEST_STATUS, type RequestInput, type requestQuery, type RequestStatus, today, toDay } from '@csd/shared';
+import { addDays, addYears, containsHolderData, type CustomValues, daysBetween, fromDay, hasPlaceholder, type holderInput, type interactionInput, OPEN_REQUEST_STATUS, type RequestInput, type requestQuery, type RequestStatus, today, toDay } from '@csd/shared';
 import type { z } from 'zod';
 import { OptionsService } from '../admin/options.service.js';
 import { actor } from '../core/context.js';
@@ -11,6 +11,11 @@ import { people } from '../inventory/inventory.service.js';
 
 export const protocol = (id: number): string => `TIT-${String(id).padStart(4, '0')}`;
 const open = [...OPEN_REQUEST_STATUS];
+/** Troca o nome do titular nos textos livres, sem diferenciar maiúsculas nem quantidade de espaços. */
+const hideName = (s: string, name: string, mask: string): string => {
+  const words = name.trim().split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return words.length ? s.replace(new RegExp(`(?<![\\p{L}\\p{N}])${words.join('\\s+')}(?![\\p{L}\\p{N}])`, 'giu'), () => mask) : s;
+};
 const include = { link: true, nature: true, channel: true } satisfies Prisma.SubjectRequestInclude;
 
 @Injectable()
@@ -55,10 +60,10 @@ export class RequestsService {
     const where = await this.inventory.load(access.view.inventory, { options: { some: { field: 'subjects', itemId: r.linkId } } });
     const vars: Record<string, string> = { protocolo: protocol(r.id), natureza: r.nature.name.toLocaleLowerCase('pt-BR'), encarregado: officer.name, email: officer.email, titular: r.holderName };
     // O nome também aparece na saudação das respostas registradas.
-    const seen = (s: string) => (edit || !r.holderName ? s : s.replaceAll(r.holderName, '[titular]'));
+    const seen = (s: string) => (edit ? s : hideName(s, r.holderName, '[titular]'));
     return {
-      ...this.summary(r), version: r.version, link: { id: r.linkId, name: r.link.name }, channel: r.channel.name, receivedAt: toDay(r.receivedAt), description: seen(r.description), evidenceRef: seen(r.evidenceRef), holderEmail: edit ? r.holderEmail : null, officerEmails: edit ? await this.officers() : [], alertDays: p.alertDays,
-      identity: r.identityConfirmedAt ? { at: r.identityConfirmedAt, by: names.get(r.identityConfirmedBy ?? 0) ?? null } : null, requireIdentity: p.requireIdentity, custom: custom.get(id) ?? [],
+      ...this.summary(r), version: r.version, link: { id: r.linkId, name: r.link.name }, channel: r.channel.name, receivedAt: toDay(r.receivedAt), description: seen(r.description), evidenceRef: seen(r.evidenceRef), holderEmail: edit ? r.holderEmail : null, holderUntil: !isOpen && (r.holderName || r.holderEmail) ? addYears(toDay(r.interactions.at(-1)?.createdAt ?? r.createdAt), p.holderRetentionYears) : null, officerEmails: edit ? await this.officers() : [], alertDays: p.alertDays,
+      identity: r.identityConfirmedAt ? { at: r.identityConfirmedAt, by: names.get(r.identityConfirmedBy ?? 0) ?? null } : null, requireIdentity: p.requireIdentity, custom: (custom.get(id) ?? []).map((c) => ({ ...c, text: c.text && seen(c.text) })),
       interactions: r.interactions.map((i) => ({ kind: i.kind, text: seen(i.text), evidenceRef: seen(i.evidenceRef), at: i.createdAt, by: i.actorId ? (names.get(i.actorId) ?? null) : null })),
       locate: { systems: countItems(where, 'systems'), activities: where.map((a) => ({ id: a.id, name: a.name, process: a.processName })), departments: [...new Set(where.map((a) => a.departmentName))] },
       // Campo sem cadastro fica no texto, e o registro é recusado até ele ser preenchido.
@@ -101,6 +106,30 @@ export class RequestsService {
       log({ module: 'requests', action: 'request_holder_updated', entityType: 'subject_request', entityId: id, after: { fields, identityReset: reset }, severity: 5 });
       return { id };
     });
+  }
+  /**
+   * Remove nome e e-mail do titular depois do prazo de guarda, contado da última movimentação. Solicitação em aberto nunca entra.
+   * O protocolo, as datas e os textos continuam, com o nome trocado por "[titular removido]".
+   */
+  async purgeHolders(): Promise<number> {
+    const { holderRetentionYears } = await this.params.get('requests'), limit = fromDay(addDays(addYears(today(), -holderRetentionYears), 1)), MASK = '[titular removido]';
+    const where = { status: { notIn: open }, OR: [{ holderName: { not: '' } }, { holderEmail: { not: '' } }], createdAt: { lt: limit }, interactions: { none: { createdAt: { gte: limit } } } } satisfies Prisma.SubjectRequestWhereInput;
+    let done = 0;
+    for (const { id } of await this.db.client.subjectRequest.findMany({ where, select: { id: true }, orderBy: { id: 'asc' } })) {
+      done += await this.db.tx(async (tx, log) => {
+        const r = await tx.subjectRequest.findFirst({ where: { ...where, id }, include: { interactions: true } });
+        if (!r) return 0;
+        const clean = (s: string) => hideName(s, r.holderName, MASK);
+        // Alguém reabriu no mesmo instante: fica para a próxima rotina, que confere tudo de novo.
+        if (!(await tx.subjectRequest.updateMany({ where: { id, version: r.version }, data: { holderName: '', holderEmail: '', description: clean(r.description), evidenceRef: clean(r.evidenceRef), version: { increment: 1 } } })).count) return 0;
+        for (const i of r.interactions) if (clean(i.text) !== i.text || clean(i.evidenceRef) !== i.evidenceRef) await tx.subjectInteraction.update({ where: { id: i.id }, data: { text: clean(i.text), evidenceRef: clean(i.evidenceRef) } });
+        for (const c of await tx.customValue.findMany({ where: { entityType: 'request', entityId: id, text: { not: null } } })) if (clean(c.text!) !== c.text) await tx.customValue.update({ where: { id: c.id }, data: { text: clean(c.text!) } });
+        await tx.subjectInteraction.create({ data: { requestId: id, kind: 'HOLDER_REMOVED' } });
+        log({ module: 'requests', action: 'request_holder_removed', actorType: 'system', entityType: 'subject_request', entityId: id, reason: 'retention', after: { years: holderRetentionYears }, severity: 5 });
+        return 1;
+      });
+    }
+    return done;
   }
   async confirmIdentity(id: number, version: number): Promise<{ id: number }> {
     const { userId } = actor();

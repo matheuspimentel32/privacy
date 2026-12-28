@@ -32,6 +32,7 @@ export class SiemService {
     return {
       version: c?.version ?? 0,
       config: c ? { target: c.target as SiemTarget, enabled: c.enabled, host: c.host, port: c.port, url: c.url, format: c.format as SiemFormat, framing: c.framing as 'LF' | 'OCTET', headerName: c.headerName, ca: c.ca } : null,
+      source: this.source,
       savedKeys: c ? this.keys(c).length : 0,
       status: { pending: c?.enabled ? pending : 0, oldest, failing: c?.failing ?? false, lastDeliveryAt: c?.lastDeliveryAt ?? null, lastErrorAt: c?.lastErrorAt ?? null, lastError: (c?.lastError ?? null) as SiemFailure | null },
     };
