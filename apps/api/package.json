@@ -10,6 +10,7 @@
     "dev": "tsx watch --env-file=../../.env src/main.ts",
     "start": "node dist/main.js",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "migrate": "tsx --env-file=../../.env src/cli/migrate.ts",
     "root:reset": "tsx --env-file=../../.env src/cli/root-reset.ts",
     "dev:setup": "tsx --env-file=../../.env dev/setup.ts"
@@ -39,13 +40,14 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@csd/dev-idp": "0.1.0",
     "@nestjs/testing": "12.6.3",
     "@types/express": "5.0.6",
     "@types/pdfkit": "0.17.7",
     "@types/pg": "8.23.1",
     "@types/qrcode": "1.5.6",
     "@types/supertest": "7.2.1",
-    "supertest": "7.3.2",
-    "@csd/dev-idp": "0.1.0"
+    "@vitest/coverage-v8": "5.1.2",
+    "supertest": "7.3.2"
   }
 }

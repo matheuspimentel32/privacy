@@ -1,0 +1,54 @@
+# Instalação
+
+## 1. Preparar
+1. Definir a P12: região, forma de acesso, RPO e RTO ([ADR 0009](adr/0009-infraestrutura.md)).
+2. Construir as imagens: `make image`. A `app` tem a aplicação e a tela. A `migrate` tem as migrations.
+3. No banco, criar o usuário da aplicação: `CREATE ROLE csd_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '...'`.
+4. Gravar os segredos no Secrets Manager:
+
+| Segredo | Conteúdo |
+|---|---|
+| `DATABASE_URL` | `postgresql://csd_app:...@servidor:5432/csd_privacy?sslmode=verify-full` |
+| `MIGRATION_DATABASE_URL` | O mesmo endereço, com o dono do banco. Só a imagem `migrate` recebe |
+| `CONFIG_ENCRYPTION_KEY` | `k1:` mais 32 bytes em base64 (`openssl rand -base64 32`) |
+| `SESSION_SECRET` | 64 caracteres (`openssl rand -hex 32`) |
+
+O sistema não sobe com configuração incompleta ou insegura e informa o nome da variável.
+
+## 2. Subir
+1. Executar a imagem `migrate`, com `APP_DB_USER=csd_app`.
+2. Subir a imagem `app`. Conferir `/api/health`.
+
+## 3. Conta root (antes de liberar o endereço para a rede)
+1. No servidor, na imagem `app`: `node dist/cli/root-reset.js`. A senha provisória aparece uma única vez.
+2. Entrar como `root`, trocar a senha e cadastrar o autenticador. Até lá, nada mais abre.
+3. Guardar a senha no cofre corporativo, com acesso de duas pessoas.
+
+## 4. SSO no Entra ID
+1. Criar um aplicativo empresarial com SAML:
+
+| Campo | Valor |
+|---|---|
+| Identificador (Entity ID) | `https://<endereço>/api/auth/saml/metadata` |
+| URL de resposta (ACS) | `https://<endereço>/api/auth/saml/acs` |
+| Assinatura | Assertion assinada, SHA-256 |
+| Declaração de grupos | Grupos atribuídos ao aplicativo, por ID do grupo |
+
+2. Atribuir ao aplicativo os grupos de perfil e de departamento. Quem estiver em mais de 150 grupos atribuídos não recebe a lista na declaração SAML.
+3. No sistema, em Administração, Segurança, Grupos: vincular o grupo de administradores. Sem ele, o SSO não ativa.
+4. Em Administração, Autenticação: ler os metadados, salvar o rascunho, testar e ativar. Com o SSO ativo, a root é desligada.
+
+## 5. Cadastros
+1. Importar listas e departamentos por CSV.
+2. Vincular os grupos de departamento e os demais perfis.
+3. Preencher Encarregado e substituto.
+4. Uma pessoa autorizada importa o inventário real, no ambiente autorizado.
+
+## Emergência: SSO fora do ar
+Definir `BREAKGLASS_ENABLED=true` e `BREAKGLASS_ADR_REF` com a ADR que autoriza, reiniciar e usar a root. Depois, desligar e trocar a senha.
+
+## Trocar a chave de cifra
+Colocar a nova na frente: `k2:<nova>,k1:<antiga>`. A primeira cifra; as demais só decifram. Antes de retirar a antiga: refazer o cadastro da root (`root-reset.js`), que regrava o segredo do autenticador, e gerar novas cópias, porque as assinadas pela chave antiga deixam de ser aceitas.
+
+## Voltar uma versão
+Subir a imagem anterior. As migrations `0001` e `0002` criam a estrutura; a volta delas é restaurar o backup do banco.

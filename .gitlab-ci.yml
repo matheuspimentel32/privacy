@@ -1,0 +1,76 @@
+# Só verificação. Não há etapa de deploy: a publicação é da DOP.
+stages: [verificar, testar, imagem]
+default:
+  image: node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+  interruptible: true
+variables:
+  npm_config_cache: $CI_PROJECT_DIR/.npm
+  CHECKPOINT_DISABLE: "1"
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+.node:
+  cache: { key: { files: [package-lock.json] }, paths: [.npm/] }
+  before_script: [npm ci --no-audit]
+
+segredos:
+  stage: verificar
+  image: { name: "zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f", entrypoint: [""] }
+  variables: { GIT_DEPTH: "0" }
+  script: [gitleaks git . --redact --no-banner]
+insumos:
+  stage: verificar
+  script:
+    - test -z "$(ls docs/insumos 2>/dev/null)" || { echo "docs/insumos não pode ser versionada"; exit 1; }
+tipos-e-lint:
+  extends: .node
+  stage: verificar
+  script: [npm run typecheck, npm run lint]
+dependencias:
+  stage: verificar
+  script: [npm audit --audit-level=high]
+terraform:
+  stage: verificar
+  image: { name: "hashicorp/terraform:1.15", entrypoint: [""] }
+  script:
+    - cd infra/terraform
+    - terraform fmt -check
+    - terraform init -backend=false -input=false -lockfile=readonly
+    - terraform validate
+
+testes:
+  extends: .node
+  stage: testar
+  services: [{ name: "postgres:16-alpine", alias: db }]
+  variables:
+    POSTGRES_USER: csd_owner
+    POSTGRES_PASSWORD: somente-ci
+    POSTGRES_DB: csd_privacy
+    MIGRATION_DATABASE_URL: postgresql://csd_owner:somente-ci@db:5432/csd_privacy
+    DATABASE_URL: postgresql://csd_app:somente-ci@db:5432/csd_privacy
+    APP_DB_USER: csd_app
+  script:
+    # Usuário da aplicação, sem DDL, como no ambiente local.
+    - node -e "const{Client}=require('pg');const c=new Client(process.env.MIGRATION_DATABASE_URL);c.connect().then(()=>c.query('CREATE ROLE csd_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD \'somente-ci\'')).then(()=>c.end())"
+    - npm run build -w @csd/shared
+    - npm test -w @csd/shared
+    - npm run generate -w @csd/api
+    - npm run test:coverage -w @csd/api
+    - npm test -w @csd/web
+
+# Constrói as duas imagens, verifica falhas conhecidas e gera a lista de componentes (SBOM).
+imagem:
+  stage: imagem
+  image: docker:29
+  services: [docker:29-dind]
+  variables: { DOCKER_TLS_CERTDIR: "/certs" }
+  script:
+    - |
+      for t in app migrate; do
+        docker build --target $t -t csd-privacy-$t:$CI_COMMIT_SHA .
+        docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" aquasec/trivy:0.77.0 image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL csd-privacy-$t:$CI_COMMIT_SHA
+        docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" aquasec/trivy:0.77.0 image --format cyclonedx --output /out/sbom-$t.json csd-privacy-$t:$CI_COMMIT_SHA
+      done
+  artifacts: { paths: ["sbom-*.json"], expire_in: 1 year }

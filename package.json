@@ -21,6 +21,7 @@
     "typecheck": "npm run build -w @csd/shared && node scripts/parallel.mjs \"npm run typecheck -w @csd/api\" \"npm run typecheck -w @csd/web\" \"npm run typecheck -w @csd/dev-idp\" \"npm run typecheck -w @csd/e2e\"",
     "lint": "eslint . --max-warnings 0",
     "test": "node scripts/parallel.mjs \"npm run test -w @csd/shared\" \"npm run test -w @csd/api\" \"npm run test -w @csd/web\"",
+    "test:guards": "node scripts/guards.mjs",
     "e2e": "npm run e2e -w @csd/e2e",
     "audit:deps": "npm audit --audit-level=high"
   },

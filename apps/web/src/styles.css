@@ -27,4 +27,6 @@
 }
 /* Botão de link dentro da tabela: alinha com o texto da linha e mantém o alvo de 44 px. */
 .tbl td .btn-link { margin: -0.75rem 0 -0.75rem -0.25rem; padding-inline: 0.25rem; font-size: 0.875rem; }
+/* Lado a lado: em duas linhas, a área de toque de um cobriria a do outro. */
+.tbl td:has(.btn-link) { white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

@@ -1,0 +1,84 @@
+// Prova das travas: desliga uma por vez, em cópia temporária, e exige que algum teste falhe.
+// Uso: npm run test:guards [-- expressão]. Leva cerca de 4 minutos; a expressão limita a parte da lista. O código do projeto não é alterado.
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const root = process.cwd(), filter = new RegExp(process.argv[2] ?? ''), PARALLEL = 5;
+const G = 'auth/guard.ts', S = 'auth/saml.service.ts', D = 'dpia/dpia.service.ts', Q = 'requests/requests.service.ts', A = 'admin/security.service.ts', R = 'auth/root.service.ts', B = 'admin/backup.service.ts', E = 'exports/export.service.ts', I = 'inventory/inventory.service.ts', SS = 'auth/session.service.ts';
+/** [trava, arquivo, trecho original, trecho desligado, testes] */
+const LIST = [
+  ['permissão por módulo', G, 'if (!ok) await this.deny();', '', 'security'],
+  ['rota sem regra negada', G, 'if (!r) throw notFound();', 'if (!r) return true;', 'barriers'],
+  ['token CSRF', G, "if (unsafe && !safeEqual(", 'if (false && !safeEqual(', 'security'],
+  ['origem da requisição', G, "if (unsafe && r.csrf !== 'none')", 'if (false)', 'security root'],
+  ['bloqueio da root até concluir', G, "if (st.session.stage !== 'READY')", 'if (false)', 'root security'],
+  ['confirmação de identidade', G, 'if (reauth && (', 'if (false && (', 'security admin'],
+  ['limite de requisições', G, "if (!buckets.hit(`s:", 'if (false && !buckets.hit(`s:', 'barriers'],
+  ['SAML: DTD', S, 'if (/<!DOCTYPE|<!ENTITY/i.test(xml))', 'if (false)', 'saml'],
+  ['SAML: uma só assertion', S, 'if (list.length !== 1 || list[0]!.parentNode !== root ||', 'if (', 'saml'],
+  ['SAML: algoritmo', S, /if \(all\(d, NS\.ds, 'SignatureMethod'\).*fail\('algorithm'\);/, '', 'saml'],
+  ['SAML: destino', S, "if (attr(root, 'Destination') !== this.acsUrl)", 'if (false)', 'saml'],
+  ['SAML: pedido do mesmo navegador', S, 'if (!req || !browser || req.browserHash !== sha256(browser))', 'if (!req)', 'saml'],
+  ['SAML: tenant', S, "if (values(TENANT_CLAIM)[0]?.toLowerCase() !== c.tenantId)", 'if (false)', 'saml'],
+  ['SAML: destinatário', S, "if (attr(conf, 'Recipient') !== this.acsUrl)", 'if (false)', 'saml'],
+  ['SAML: assinatura', S, 'const signed = profile?.getAssertionXml?.();', "const signed = new (await import('@xmldom/xmldom')).XMLSerializer().serializeToString(all(parseXml(Buffer.from(samlResponse, 'base64').toString('utf8')), NS.a, 'Assertion')[0]! as never);", 'saml', [['} catch { return fail(\'signature_or_conditions\'); }', '} catch { /* desligada */ }']]],
+  ['SAML: uso único', S, "if (req.usedAt || req.expiresAt < new Date())", 'if (false)', 'saml', [["count !== 1) fail('request_used')", "count > 1) fail('request_used')"], ["count !== 1) fail('replay')", "count > 1) fail('replay')"]]],
+  ['sessão: usuário inativo', SS, 'if (!s.user?.active || s.user.deletedAt)', 'if (false)', 'barriers'],
+  ['sessão: revalidação', SS, 'if (now - s.validatedAt.getTime() > p.revalidateMinutes * 60_000)', 'if (false)', 'security saml'],
+  ['sessão: vencimento', SS, 'if (s.expiresAt.getTime() <= now || ', 'if (false && ', 'security saml root'],
+  ['root desligada com SSO ativo', SS, "return this.env.BREAKGLASS_ENABLED || (await this.db.client.ssoConfig.count({ where: { status: 'ACTIVE' } })) === 0;", 'return true;', 'root'],
+  ['root: bloqueio por tentativas', R, 'if (r.lockedUntil && r.lockedUntil > new Date())', 'if (false)', 'root'],
+  ['root: senha fraca', R, 'if (weakPassword(password) || (await this.check(password)).ok)', 'if (false)', 'root'],
+  ['root: código usado uma vez', R, '...(r.totp_last_step !== null ? { afterTimeStep: Number(r.totp_last_step) } : {})', '', 'root'],
+  ['DPIA: autoaprovação', D, 'if (cur.submittedBy === userId)', 'if (false)', 'dpia'],
+  ['DPIA: substituto só na ausência', D, 'if (bySubstitute && ', 'if (false && ', 'dpia'],
+  ['DPIA: base legal incompatível', D, 'if (!(ids.sensitiveData.length ? b.appliesSensitive : b.appliesCommon))', 'if (false)', 'dpia'],
+  ['DPIA: risco residual', D, 'if (!residualAllowed(inherent, ids.controls.length, residual))', 'if (false)', 'dpia', [['if (missing.length)', "if (missing.some((m) => m.field !== 'residualRisk'))"]]],
+  ['DPIA: identidade em risco alto', D, 'if (approve && level >= 4 && !recentAuth(reauthMinutes))', 'if (false)', 'dpia'],
+  ['DPIA: outro departamento', D, 'where: { AND: [{ id }, this.where()] }', 'where: { id }', 'dpia security'],
+  ['DPIA: parecer obrigatório', D, 'if ((!approve || adjusted) && !d.opinion)', 'if (false)', 'dpia'],
+  ['inventário: edição em outro departamento', I, 'if (!inScope(access.edit.inventory, a.departmentId)) throw notFound();', '', 'barriers'],
+  ['inventário: lista de outro departamento', I, 'this.reader.load(scope),', "this.reader.load('all'),", 'inventory security', [["findMany({ where: scope === 'all' ? {} : { id: { in: scope } }, orderBy", 'findMany({ orderBy']]],
+  ['inventário: autorrevisão', I, 'OR: [{ editedBy: null }, { editedBy: { not: userId } }]', '', 'inventory', [['if (a.editedBy === userId) {', 'if (false) {']]],
+  ['consulta: outro departamento', 'lookup/lookup.service.ts', 'const all = await this.reader.load(scope), hit = this.pick(all, dim, itemId), def', "const all = await this.reader.load('all'), hit = this.pick(all, dim, itemId), def", 'inventory security'],
+  ['importação: outro departamento', 'inventory/import.service.ts', 'if (!dep || !inScope(scope, dep.id))', 'if (!dep)', 'inventory security'],
+  ['titulares: CPF e e-mail', Q, 'if (!bad.length) return;', 'return;', 'requests'],
+  ['titulares: identidade antes da resposta', Q, 'if (reply && p.requireIdentity && !r.identityConfirmedAt)', 'if (false)', 'requests'],
+  ['titulares: modelo não preenchido', Q, 'if (reply && hasPlaceholder(d.text))', 'if (false)', 'requests'],
+  ['perfis: administrador não decide', A, 'if (d.levels.admin === 2 && (d.capabilities', 'if (false && (d.capabilities', 'admin'],
+  ['perfis: próprio perfil', A, 'if (id !== null && access.roleIds.includes(id))', 'if (false)', 'admin'],
+  ['perfis: próprio grupo', A, 'if (actor().session.groups.includes(objectId))', 'if (false)', 'admin'],
+  ['perfis: último administrador', A, 'if (!(await tx.groupRole.count({ where: ADMIN_GROUP }))) throw refuse(\'LAST_ADMIN\');', '', 'admin'],
+  ['SSO: ativação sem teste', A, 'if (!d.testedAt)', 'if (false)', 'root admin'],
+  ['SSO: endereço dos metadados', A, 'if (!entra && !dev)', 'if (false)', 'barriers'],
+  ['cópia: assinatura', B, 'if (!this.crypto.verify(canonical(body), keyId, hmac))', 'if (false)', 'admin'],
+  ['exportação de outra pessoa', E, 'f.userId !== actor().userId ||', '', 'inventory security admin'],
+  ['exportação: limite por pessoa', E, 'if (running >= p.maxExportsPerUser)', 'if (false)', 'barriers'],
+  ['gravação da trilha na mesma transação', 'core/db.ts', 'await appendEvents(tx, events);', 'try { await tx.$executeRawUnsafe("SAVEPOINT x"); await appendEvents(tx, events); } catch { await tx.$executeRawUnsafe("ROLLBACK TO x"); }', 'security'],
+  ['conflito de edição', 'core/db.ts', /if \(r\.count !== 1\)|if \(count !== 1\)|if \(!r\.count\)|if \(x\.count !== 1\)/, 'if (false)', 'inventory dpia admin'],
+].filter(([n]) => filter.test(n));
+const base = mkdtempSync(join(tmpdir(), 'csd-travas-')); let bad = 0;
+for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { rmSync(base, { recursive: true, force: true }); process.exit(1); });
+/** Cada trabalhador tem a própria cópia do servidor. */
+async function worker(n, queue) {
+  const dir = join(base, String(n)), api = join(dir, 'apps/api');
+  cpSync(join(root, 'apps/api'), api, { recursive: true, filter: (f) => !/\/(dist|coverage|node_modules)$/.test(f) });
+  symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules')); cpSync(join(root, '.env'), join(dir, '.env')); cpSync(join(root, 'tsconfig.base.json'), join(dir, 'tsconfig.base.json'));
+  for (let m; (m = queue.shift());) {
+    const [name, file, from, to, tests, more = []] = m, path = join(api, 'src', file), original = readFileSync(path, 'utf8'); let code = original, found = true;
+    for (const [f, t] of [[from, to], ...more]) { const next = code.replace(f, () => t); if (next === code) found = false; code = next; }
+    if (!found) { bad++; console.log(`TRECHO NÃO ENCONTRADO  ${name}`); continue; }
+    writeFileSync(path, code);
+    const { status, out } = await new Promise((done) => { let out = ''; const p = spawn(process.execPath, [join(root, 'node_modules/vitest/vitest.mjs'), 'run', '--bail=1', ...tests.split(' ').map((t) => `test/${t}.test.ts`)], { cwd: api, env: { ...process.env, LOG_LEVEL: 'silent' } }); p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d)); p.on('exit', (status) => done({ status, out })); });
+    writeFileSync(path, original);
+    const hit = /(?:FAIL|×)\s+(.+)/.exec(out.replace(/\u001b\[[0-9;]*m/g, ''))?.[1] ?? '';
+    if (status === 0) { bad++; console.log(`SEM TESTE  ${name}`); } else console.log(`ok  ${name}  <-  ${hit.replace(/^test\//, '').slice(0, 110)}`);
+  }
+}
+// Com um teste já quebrado, toda trava pareceria provada: antes, tudo precisa passar.
+const files = [...new Set(LIST.flatMap((m) => m[4].split(' ')))], clean = spawnSync(process.execPath, [join(root, 'node_modules/vitest/vitest.mjs'), 'run', ...files.map((t) => `test/${t}.test.ts`)], { cwd: join(root, 'apps/api'), env: { ...process.env, LOG_LEVEL: 'silent' }, encoding: 'utf8' });
+if (clean.status !== 0) { console.log(clean.stdout.slice(-2000)); console.log('Há teste falhando sem nenhuma trava desligada. Corrija antes.'); rmSync(base, { recursive: true, force: true }); process.exit(1); }
+const queue = [...LIST];
+try { await Promise.all(Array.from({ length: Math.min(PARALLEL, queue.length) }, (_, i) => worker(i, queue))); } finally { rmSync(base, { recursive: true, force: true }); }
+console.log(`\n${LIST.length - bad} de ${LIST.length} travas com teste que falha quando são desligadas.`); process.exit(bad ? 1 : 0);

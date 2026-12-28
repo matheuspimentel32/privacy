@@ -1,0 +1,64 @@
+# Sem valor padrão nos itens pendentes de decisão (P12): região, forma de acesso, RPO e RTO.
+variable "region" { type = string }
+variable "environment" {
+  type = string
+  validation {
+    condition     = contains(["HML", "PRD"], var.environment)
+    error_message = "Use HML ou PRD. DEV roda só na máquina local."
+  }
+}
+variable "vpc_id" { type = string }
+variable "private_subnet_ids" {
+  type = list(string)
+  validation {
+    condition     = length(var.private_subnet_ids) >= 2
+    error_message = "Informe ao menos duas sub-redes privadas, em zonas diferentes."
+  }
+}
+variable "allowed_cidrs" {
+  description = "Redes internas ou da VPN que podem abrir o sistema."
+  type        = list(string)
+  validation {
+    condition     = length(var.allowed_cidrs) > 0 && !contains(var.allowed_cidrs, "0.0.0.0/0")
+    error_message = "O acesso é só pela rede interna."
+  }
+}
+variable "alb_subnet_cidrs" {
+  description = "Redes do balanceador, únicas aceitas em X-Forwarded-For."
+  type        = list(string)
+}
+variable "domain_name" { type = string }
+variable "certificate_arn" { type = string }
+variable "app_image" {
+  type = string
+  validation {
+    condition     = can(regex("@sha256:[0-9a-f]{64}$", var.app_image))
+    error_message = "Informe a imagem pelo digest."
+  }
+}
+variable "migrate_image" {
+  type = string
+  validation {
+    condition     = can(regex("@sha256:[0-9a-f]{64}$", var.migrate_image))
+    error_message = "Informe a imagem pelo digest."
+  }
+}
+variable "backup_retention_days" {
+  description = "Depende do RPO (P12)."
+  type        = number
+  validation {
+    condition     = var.backup_retention_days >= 7 && var.backup_retention_days <= 35
+    error_message = "Entre 7 e 35 dias."
+  }
+}
+variable "db_instance_class" { type = string }
+variable "db_storage_gb" { type = number }
+variable "audit_lock_days" {
+  description = "Trava mínima da cópia da trilha. Padrão provisório de 5 anos (P11)."
+  type        = number
+  default     = 1826
+}
+variable "log_retention_days" {
+  type    = number
+  default = 365
+}

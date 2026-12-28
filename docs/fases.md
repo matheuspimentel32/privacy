@@ -1,0 +1,39 @@
+# Fases: entregas e evidências
+
+Situação em 28/12/2026. As fases foram feitas em sequência, sem parada, por decisão do dono do produto. O aceite de cada uma está pendente.
+
+| Fase | Entrega | Como conferir |
+|---|---|---|
+| 0. Fundação | Repositório, ambiente local, CI, textos em dois idiomas | `make dev` |
+| 1. Acesso e trilha | Root, SAML, sessão, perfis, grupos, trilha | Entrar com cada pessoa do IdP local; Administração, Trilha de Auditoria |
+| 2. Administração base | Listas, departamentos, processos, campos, prazos, Encarregado, importação de listas por CSV | Administração, Cadastros e Configurações |
+| 3. Inventário | Hierarquia, cinco etapas, revisão, importação, CSV e PDF | Colaborador cadastra, CGDP revisa |
+| 4. Consulta | Sete dimensões, resumos, CSV e PDF | Consulta de Dados |
+| 5. DPIAs | Sete etapas, matriz, decisão, versões | CGDP envia, Encarregado decide |
+| 6. Titulares | Protocolo, prazos, interações, modelo de resposta | Encarregado, em Titulares |
+| 7. Painel, avisos e cópia | Indicadores, avisos, cópia assinada e restauração | Painel; Administração, Cópia e restauração |
+| 8. Endurecimento | Testes de tela, prova das travas, revisão de segurança, Terraform, documentação | `make check`, `make e2e`, `npm run test:guards` |
+
+## Testado
+
+- 242 testes automáticos: 205 da API com PostgreSQL real, 30 das regras e 7 da tela. Cobertura da API: 92% das linhas e 76% dos desvios.
+- 16 testes no navegador: instalação pela root, jornada completa dos módulos e todas as telas em 390, 768, 1366 e 1920 px, com verificação automática de acessibilidade.
+- 49 travas de segurança desligadas uma a uma, todas acusadas por algum teste.
+- Cópia diária da trilha no armazenamento local, com exclusão recusada.
+- Imagens sem root, com disco só de leitura e sem privilégios. Terraform com `validate`.
+- Importação pela tela das 203 listas iniciais e de um inventário fictício.
+
+## Não verificado
+
+- **Entra ID real:** o SAML foi testado com um IdP local. Falta o tenant da CSD BR.
+- **AWS:** nada foi publicado. RDS, S3, KMS, WAF e ECS só passaram por `validate`.
+- **CI no GitLab:** os comandos foram executados localmente; o pipeline em si, não.
+- **Volume:** sem teste de carga nem com o inventário real.
+- **Navegadores:** só Chromium. Falta Edge, Firefox e Safari.
+- **Acessibilidade com pessoas:** falta leitor de tela.
+- **Inglês:** a tradução não teve revisão de pessoa fluente.
+- **Teste de invasão e restauração do backup do banco.**
+
+## Diferenças da especificação
+
+React 19 e SeaweedFS (ADRs 0001 e 0003), logotipo oficial ausente (texto "CSD BR") e listas iniciais fora da instalação (ADR 0010).

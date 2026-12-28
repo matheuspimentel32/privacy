@@ -47,8 +47,10 @@ describe('conta root', () => {
   });
   it('bloqueia após tentativas erradas, com a mesma mensagem', async () => {
     for (let i = 0; i < 5; i++) { buckets.clear(); expect((await login('errada-errada-errada')).body.code).toBe('LOGIN_INVALID'); }
-    expect((await login(strong, code(30))).body.code).toBe('LOGIN_INVALID');
+    // Senha certa, sem código: bloqueada, a resposta é a genérica. Sem o bloqueio, o sistema pediria o código.
+    buckets.clear(); expect((await login(strong)).body.code).toBe('LOGIN_INVALID');
     expect(await h.c.auditEvent.count({ where: { action: 'root_login', reason: 'locked' } })).toBeGreaterThan(0);
+    await h.c.rootAccount.update({ where: { id: 1 }, data: { lockedUntil: new Date(Date.now() - 1000) } }); expect((await login(strong)).body.code).toBe('CODE_REQUIRED');
   });
   it('entrada de outra origem é recusada', async () => expect((await request(h.http).post('/api/auth/root/login').set('Origin', 'https://mal.example').send({ username: 'root', password: 'x' })).body.code).toBe('CSRF'));
   it('desliga quando há SSO ativo', async () => {
