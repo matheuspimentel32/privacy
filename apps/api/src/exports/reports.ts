@@ -21,7 +21,7 @@ export class Reports implements OnModuleInit {
   constructor(@Inject(ExportService) private readonly exports: ExportService, @Inject(InventoryReader) private readonly reader: InventoryReader, @Inject(OptionsService) private readonly options: OptionsService, @Inject(LookupService) private readonly lookup: LookupService,
     @Inject(AuditService) private readonly audit: AuditService, @Inject(BackupService) private readonly backup: BackupService, @Inject(CatalogService) private readonly catalog: CatalogService, @Inject(BrandService) private readonly brand: BrandService) {}
 
-  private async pdf(r: Omit<PdfReport, 'logo'>): Promise<Buffer> { return renderPdf({ ...r, logo: await this.brand.image() }); }
+  private async pdf(r: Omit<PdfReport, 'logo'>): Promise<Buffer> { return renderPdf({ ...r, logo: await this.brand.image('logo') }); }
 
   onModuleInit(): void {
     this.exports.register('inventory', (p) => this.inventory(p.scope as Scope, p.ids as number[] | null, p.format as string));

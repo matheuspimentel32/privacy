@@ -67,7 +67,7 @@ describe('A02: configuração, em toda rota e em todo tipo de resposta', () => {
     await each(codeRoutes, async (r) => {
       for (const x of [await send(r, fill(r.path), {}), await request(h.http)[r.method](fill(r.path)).redirects(0)]) {
         const at = label(r, String(x.status)); expect(x.headers['content-security-policy'], at).toMatch(/default-src 'none'.*frame-ancestors 'none'/); expect(x.headers['x-content-type-options'], at).toBe('nosniff'); expect(x.headers['x-frame-options'], at).toBe('DENY'); expect(x.headers['strict-transport-security'], at).toBeTruthy(); expect(x.headers['x-request-id'], at).toBeTruthy(); expect(x.headers['x-powered-by'], at).toBeUndefined(); expect(x.headers['access-control-allow-origin'], at).toBeUndefined();
-        if (x.status !== 200 || r.path !== '/api/brand/logo') expect(x.headers['cache-control'], at).toBe('no-store');
+        if (x.status !== 200 || r.path !== '/api/brand/:slot') expect(x.headers['cache-control'], at).toBe('no-store');
         for (const c of (x.headers['set-cookie'] as unknown as string[] | undefined) ?? []) { expect(c, at).toMatch(/^__Host-/); expect(c, at).toMatch(/HttpOnly/i); expect(c, at).toMatch(/Secure/i); expect(c, at).toMatch(/SameSite=(Strict|Lax|None)/i); expect(c, at).toMatch(/Path=\//i); expect(c, at).not.toMatch(/Domain=/i); }
       }
     });

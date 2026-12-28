@@ -15,4 +15,4 @@ export const codeRoutes: CodeRoute[] = CONTROLLERS.flatMap((C) => {
   });
 });
 /** Valores válidos no formato, para passar da conferência do endereço. */
-export const fill = (p: string): string => p.replace(/:id/g, '999999').replace(':format', 'csv').replace(':key', p.startsWith('/api/admin/param') ? 'deadlines' : 'systems').replace(':module', 'inventory').replace(':field', 'purposes').replace(':kind', 'full');
+export const fill = (p: string): string => p.replace(/:id/g, '999999').replace(':format', 'csv').replace(':key', p.startsWith('/api/admin/param') ? 'deadlines' : 'systems').replace(':module', 'inventory').replace(':field', 'purposes').replace(':kind', 'full').replace(':slot', 'logo');

@@ -69,7 +69,7 @@ const LIST = [
   ['logotipo: bloco adulterado', 'admin/png.ts', /\|\| crc32\(raw\.subarray\(at \+ 4, end - 4\)\) !== raw\.readUInt32BE\(end - 4\)/, '', 'brand'],
   ['logotipo: imagem diferente do anunciado', 'admin/png.ts', 'if (pixels.length !== expected) throw bad();', '', 'brand'],
   ['logotipo: arquivo original descartado', 'admin/png.ts', 'return { body, width, height };', 'return { body: raw, width, height };', 'brand'],
-  ['logotipo: confirmação de identidade', 'controllers.ts', "@Put('brand/logo') @CanEdit('admin') @Reauth()", "@Put('brand/logo') @CanEdit('admin')", 'brand'],
+  ['logotipo: confirmação de identidade', 'controllers.ts', "@Put('brand/:slot') @CanEdit('admin') @Reauth()", "@Put('brand/:slot') @CanEdit('admin')", 'brand'],
 ].filter(([n]) => filter.test(n));
 const base = mkdtempSync(join(tmpdir(), 'csd-travas-')); let bad = 0;
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { rmSync(base, { recursive: true, force: true }); process.exit(1); });

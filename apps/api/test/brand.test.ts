@@ -11,13 +11,20 @@ const send = (c: Client, body: Buffer | string, type = 'image/png', q = 'dark=fa
 const end = chunk('IEND', Buffer.alloc(0)), data = (b: Buffer) => chunk('IDAT', deflateSync(b));
 
 describe('logotipo', () => {
-  it('sem envio, a tela usa o nome por extenso', async () => { expect((await request(h.http).get('/api/brand')).body).toEqual({ logo: null }); expect((await request(h.http).get('/api/brand/logo')).status).toBe(404); expect((await admin.del('/admin/brand/logo')).status).toBe(404); });
+  it('sem envio, a tela usa o nome por extenso', async () => { expect((await request(h.http).get('/api/brand')).body).toEqual({ logo: null, symbol: null }); expect((await request(h.http).get('/api/brand/logo')).status).toBe(404); expect((await admin.del('/admin/brand/logo')).status).toBe(404); });
   it('envio, entrega antes da entrada no sistema, troca e remoção, com registro na trilha', async () => {
     const r = await send(admin, png()); expect(r.status).toBe(200); expect(r.body.logo).toMatchObject({ width: 120, height: 40, dark: false });
     const g = await request(h.http).get('/api/brand/logo').buffer(true); expect(g.status).toBe(200); expect(g.headers).toMatchObject({ 'content-type': 'image/png', 'x-content-type-options': 'nosniff', 'content-disposition': 'inline; filename="logotipo.png"' }); expect(g.headers['content-security-policy']).toContain("default-src 'none'"); expect((g.body as Buffer).subarray(0, 8).equals(SIG)).toBe(true);
     const s = await send(admin, png(200, 50, 30), 'image/png', 'dark=true'); expect(s.body.logo.version).not.toBe(r.body.logo.version); expect(s.body.logo.dark).toBe(true); expect(await h.c.brandLogo.count()).toBe(1);
     expect((await admin.del('/admin/brand/logo')).status).toBe(204); expect((await request(h.http).get('/api/brand')).body.logo).toBeNull();
     const l = await h.c.auditEvent.findMany({ where: { entityType: 'brand_logo' }, orderBy: { id: 'asc' } }); expect(l.map((e) => e.action)).toEqual(['logo_changed', 'logo_changed', 'logo_removed']); expect(l[1]).toMatchObject({ before: { width: 120 }, after: { width: 200, dark: true }, actorUserId: admin.userId });
+  });
+  it('o símbolo é um espaço próprio: um não troca nem apaga o outro, e não há terceiro', async () => {
+    const put = (slot: string, b: Buffer) => request(h.http).put(`/api/admin/brand/${slot}?dark=true`).set('Cookie', admin.cookie).set('X-CSRF-Token', admin.csrf).set('Content-Type', 'image/png').send(b);
+    expect((await put('logo', png(200, 50))).status).toBe(200); const both = (await put('symbol', png(40, 40))).body; expect(both).toMatchObject({ logo: { width: 200 }, symbol: { width: 40, dark: true } });
+    expect((await request(h.http).get('/api/brand/symbol')).headers['content-type']).toBe('image/png'); expect((await admin.del('/admin/brand/logo')).status).toBe(204); expect((await request(h.http).get('/api/brand')).body).toMatchObject({ logo: null, symbol: { width: 40 } });
+    expect((await h.c.auditEvent.findFirstOrThrow({ where: { action: 'logo_changed' }, orderBy: { id: 'desc' } })).entityId).toBe('symbol'); expect((await admin.del('/admin/brand/symbol')).status).toBe(204);
+    expect((await put('outro', png())).status).toBe(422); expect((await request(h.http).get('/api/brand/outro')).status).toBe(422); await expect(h.owner.query("INSERT INTO brand_logo (id, content, sha256, width, height, updated_at) VALUES (3, '\\x00', 'x', 20, 20, now())")).rejects.toThrow(/brand_logo_slot/);
   });
   it('guarda só a imagem: metadados, texto e sobra do arquivo são descartados', async () => {
     expect((await send(admin, png(60, 20, 90, [chunk('tEXt', Buffer.from('Author\0SEGREDO-NO-ARQUIVO')), chunk('eXIf', Buffer.from('LOCALIZACAO'))], Buffer.from('<script>alert(1)</script>')))).status).toBe(200);

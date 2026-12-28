@@ -7,7 +7,7 @@ import {
 import type { Response } from 'express';
 import { z } from 'zod';
 import { AuditService } from './admin/audit.service.js';
-import { BrandService } from './admin/brand.service.js';
+import { BRAND_SLOTS, type BrandSlot, BrandService } from './admin/brand.service.js';
 import { BackupService } from './admin/backup.service.js';
 import { CatalogService, LIST_COLUMNS, ORG_COLUMNS } from './admin/catalog.service.js';
 import { OptionsService } from './admin/options.service.js';
@@ -36,6 +36,7 @@ const Id = () => Param('id', zod(idParam));
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
 const mime = (f: string) => (f === 'csv' ? CSV_MIME : PDF_MIME);
 const stamp = () => today();
+const brandSlot = z.enum(Object.keys(BRAND_SLOTS) as [BrandSlot, ...BrandSlot[]]);
 const template = (res: Response, name: string, head: string[]) => sendFile(res, name, CSV_MIME, toCsv([head]));
 const confirmHeader = z.string().max(40);
 /** Arquivo recebido para conferência: tamanho, código do conteúdo e quantas linhas foram recusadas. */
@@ -51,9 +52,9 @@ export class SystemController {
   /* O logotipo aparece na tela de entrada, antes da sessão. */
   @Get('brand') @Public()
   brandInfo() { return this.brand.info(); }
-  @Get('brand/logo') @Public()
-  async logo(@Res() res: Response) {
-    const l = await this.brand.image(); if (!l) throw notFound();
+  @Get('brand/:slot') @Public()
+  async logo(@Param('slot', zod(brandSlot)) slot: BrandSlot, @Res() res: Response) {
+    const l = await this.brand.image(slot); if (!l) throw notFound();
     res.setHeader('Content-Type', 'image/png'); res.setHeader('Content-Disposition', 'inline; filename="logotipo.png"');
     // O endereço usado pela tela muda junto com a imagem.
     res.setHeader('Cache-Control', 'public, max-age=3600'); res.end(l.body);
@@ -226,8 +227,8 @@ export class AdminController {
   async test(@Res({ passthrough: true }) res: Response) { const s = await this.security.testSso(); samlCookie(res, s.browser); return { url: s.url }; }
   @Post('sso/activate') @HttpCode(204) @CanEdit('admin') @Reauth() activate(@Body(zod(typedConfirm)) d: { confirmation: string }) { return this.security.activateSso(d.confirmation); }
   /* Identidade visual */
-  @Put('brand/logo') @CanEdit('admin') @Reauth() saveLogo(@Body() raw: unknown, @Query('dark', zod(z.enum(['true', 'false']))) dark: string) { return this.brand.save(raw, dark === 'true'); }
-  @Delete('brand/logo') @HttpCode(204) @CanEdit('admin') @Reauth() removeLogo() { return this.brand.remove(); }
+  @Put('brand/:slot') @CanEdit('admin') @Reauth() saveLogo(@Param('slot', zod(brandSlot)) slot: BrandSlot, @Body() raw: unknown, @Query('dark', zod(z.enum(['true', 'false']))) dark: string) { return this.brand.save(slot, raw, dark === 'true'); }
+  @Delete('brand/:slot') @HttpCode(204) @CanEdit('admin') @Reauth() removeLogo(@Param('slot', zod(brandSlot)) slot: BrandSlot) { return this.brand.remove(slot); }
   /* Cópia e restauração */
   @Post('backup/export/:kind') @HttpCode(200) @CanDo('admin', 'export') @Reauth()
   exportBackup(@Param('kind', zod(z.enum(['full', 'config']))) kind: 'full' | 'config') {

@@ -2,15 +2,20 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { api, ApiError } from './api.js';
 
 export interface Logo { version: string; width: number; height: number; dark: boolean }
-const Ctx = createContext<{ logo: Logo | null; reload(): Promise<void> }>({ logo: null, reload: async () => undefined });
+export type Slot = 'logo' | 'symbol';
+type Brand = Record<Slot, Logo | null>;
+const NONE: Brand = { logo: null, symbol: null };
+const Ctx = createContext<Brand & { reload(): Promise<void> }>({ ...NONE, reload: async () => undefined });
 export const useBrand = () => useContext(Ctx);
-export const logoUrl = (l: Logo): string => `/api/brand/logo?v=${l.version}`;
+export const logoUrl = (l: Logo, slot: Slot = 'logo'): string => `/api/brand/${slot}?v=${l.version}`;
 export function BrandProvider({ children }: { children: ReactNode }) {
-  const [logo, set] = useState<Logo | null>(null);
+  const [brand, set] = useState<Brand>(NONE), { symbol } = brand;
   // Sem resposta, a tela usa o texto: o logotipo nunca impede a entrada.
-  const reload = useCallback(() => api.get<{ logo: Logo | null }>('/brand').then((r) => set(r.logo), () => undefined), []);
+  const reload = useCallback(() => api.get<Brand>('/brand').then(set, () => undefined), []);
   useEffect(() => { void reload(); }, [reload]);
-  return <Ctx.Provider value={useMemo(() => ({ logo, reload }), [logo, reload])}>{children}</Ctx.Provider>;
+  // Ícone da aba: o símbolo enviado ou o padrão do sistema.
+  useEffect(() => { const l = document.querySelector<HTMLLinkElement>('link[rel="icon"]'); if (l) { l.type = symbol ? 'image/png' : 'image/svg+xml'; l.href = symbol ? logoUrl(symbol, 'symbol') : '/favicon.svg'; } }, [symbol]);
+  return <Ctx.Provider value={useMemo(() => ({ ...brand, reload }), [brand, reload])}>{children}</Ctx.Provider>;
 }
 /** Logotipo enviado, sobre o fundo em que ele se lê, ou o nome por extenso. */
 export function BrandMark({ src, dark, className = '' }: { src: string; dark: boolean; className?: string }) {
