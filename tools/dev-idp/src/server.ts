@@ -7,7 +7,7 @@ import { buildResponse, createKeyPair, ISSUER, type KeyPair, USERS } from './sam
 
 const dir = fileURLToPath(new URL('../../../.dev/', import.meta.url)), file = `${dir}idp.json`, port = Number(new URL(process.env.DEV_IDP_URL ?? 'http://127.0.0.1:4100').port), base = `http://127.0.0.1:${port}`;
 /** Só estes endereços recebem a resposta: evita que a página vire um emissor aberto. */
-const ACS = new Set((process.env.DEV_IDP_ACS ?? 'http://localhost:5173,http://localhost:3100,http://localhost:3200').split(',').map((o) => `${o.trim()}/api/auth/saml/acs`));
+const ACS = new Set((process.env.DEV_IDP_ACS ?? 'http://localhost:5173,http://localhost:3100,http://localhost:3200,http://localhost:3201').split(',').map((o) => `${o.trim()}/api/auth/saml/acs`));
 if (!existsSync(file)) { mkdirSync(dir, { recursive: true }); writeFileSync(file, JSON.stringify(createKeyPair()), { mode: 0o600 }); }
 const keys = JSON.parse(readFileSync(file, 'utf8')) as KeyPair;
 const cert = keys.cert.replace(/-----[A-Z ]+-----|\s/g, ''), esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

@@ -1,0 +1,155 @@
+import { readFileSync } from 'node:fs';
+import { expect, type Page, test } from '@playwright/test';
+import { accessible, choose, fits, LISTS, login, watch, yes } from './helpers.js';
+
+// Um teste usa o que o anterior cadastrou: a ordem importa, mas uma falha não esconde as seguintes.
+test.describe.configure({ mode: 'default' });
+const JUSTIFY = 'O controle de senha reduz a probabilidade de acesso indevido.';
+let problems: string[] = [];
+test.beforeEach(({ page }) => { problems = watch(page); });
+test.afterEach(() => { expect(problems).toEqual([]); });
+async function download(page: Page, name: string): Promise<Buffer> {
+  const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name }).first().click()]);
+  return readFileSync(await d.path());
+}
+
+test('administrador importa as listas: prévia não grava, linha com erro é pulada', async ({ page }) => {
+  await login(page, 'admin', '/administracao/cadastros');
+  await page.getByRole('button', { name: 'Importar CSV' }).click();
+  const [tpl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Baixar modelo' }).click()]);
+  expect(readFileSync(await tpl.path(), 'utf8')).toContain('"Lista";"Nome";"Explicação"');
+  await page.getByLabel('Arquivo CSV').setInputFiles({ name: 'listas.csv', mimeType: 'text/csv', buffer: Buffer.from(LISTS) });
+  await expect(page.getByText('Lista desconhecida')).toBeVisible();
+  await page.getByRole('button', { name: 'Importar 25 registros' }).click();
+  await expect(page.getByText('25 registros importados.')).toBeVisible();
+  await page.getByRole('link', { name: 'Bases legais' }).click();
+  await expect(page.getByRole('cell', { name: /^Interesse legítimo Regra/ })).toBeVisible();
+});
+
+test('colaborador cadastra atividade nas cinco etapas e não a revisa', async ({ page }) => {
+  await login(page, 'colaborador-a', '/inventario/nova');
+  await page.getByRole('button', { name: 'Salvar atividade' }).click();
+  await expect(page.getByText('Falta preencher:')).toBeVisible();
+  await expect(page.getByLabel(/^Dono do processo/)).toHaveValue(/\d+/);
+  await choose(page, 'Processo', 'processo fictício');
+  await page.getByLabel(/^Nome da atividade/).fill('controle fictício'); await page.getByLabel(/^Descrição/).fill('Registro de entrada e saída.');
+  await choose(page, 'Dados pessoais', 'Nome completo', 'Dado inventado'); await choose(page, 'Dados sensíveis', 'Biometria'); await choose(page, 'Categoria de titulares', 'Pessoa funcionária');
+  await page.getByRole('button', { name: 'Avançar' }).click();
+  await page.getByRole('radio', { name: /^Controlador/ }).check(); await choose(page, 'Finalidade', 'Controle de acesso'); await yes(page, /essenciais/); await choose(page, 'Base legal', 'Interesse legítimo');
+  await expect(page.getByText('não se aplica ao art. 11')).toBeVisible();
+  await page.getByRole('button', { name: 'Avançar' }).click();
+  await choose(page, 'Sistemas e repositórios', 'Sistema Fictício'); await choose(page, 'Localização geográfica', 'País distante');
+  await expect(page.getByText('transferência internacional')).toBeVisible();
+  await accessible(page, 'atividade'); await fits(page, 'atividade');
+  await page.getByRole('button', { name: 'Salvar atividade' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'CONTROLE FICTÍCIO' })).toBeVisible();
+  await expect(page.getByText('Pendente de revisão').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirmar revisão' })).toHaveCount(0);
+  await expect(page.getByText('[RESTRITO | RESTRICTED]')).toHaveCount(0);
+});
+
+test('teclado: menu abre, setas navegam, Enter inclui, Backspace remove e Esc fecha', async ({ page }) => {
+  await login(page, 'colaborador-a', '/inventario/nova');
+  const box = page.getByRole('combobox', { name: 'Dados pessoais', exact: true });
+  await box.click(); await expect(page.getByRole('option', { name: /Nome completo/ })).toBeVisible();
+  await box.press('ArrowDown'); await box.press('Enter');
+  await expect(page.getByRole('button', { name: 'Remover Endereço' })).toBeVisible();
+  await box.press('Backspace'); await expect(page.getByRole('button', { name: 'Remover Endereço' })).toHaveCount(0);
+  await box.press('Escape'); await expect(page.getByRole('option').first()).toBeHidden();
+  await page.getByRole('link', { name: 'DPIAs' }).click();
+  await expect(page.getByRole('dialog', { name: 'Sair sem salvar' })).toBeVisible();
+  await page.getByRole('button', { name: 'Continuar editando' }).click(); await expect(page).toHaveURL(/inventario\/nova/);
+});
+
+test('outro departamento não vê a atividade; o CGDP revisa', async ({ browser }) => {
+  const b = await (await browser.newContext()).newPage(); await login(b, 'colaborador-b', '/inventario');
+  await expect(b.getByRole('button', { name: /Departamento B/ })).toBeVisible(); await expect(b.getByText('Departamento A')).toHaveCount(0);
+  await b.goto('/inventario/1'); await expect(b.getByText('Esta página não existe ou você não tem acesso a ela.')).toBeVisible();
+  const c = await (await browser.newContext()).newPage(); await login(c, 'cgdp', '/inventario');
+  await c.getByRole('button', { name: /Departamento A/ }).click(); await c.getByRole('button', { name: /PROCESSO FICTÍCIO/ }).click(); await c.getByRole('link', { name: 'CONTROLE FICTÍCIO' }).click();
+  await expect(c.getByRole('button', { name: 'Devolver para ajuste' })).toBeDisabled();
+  await c.getByRole('button', { name: 'Confirmar revisão' }).click(); await expect(c.getByText('Revisado pelo CGDP')).toBeVisible();
+});
+
+test('exportação em CSV e PDF pelo armazenamento real', async ({ page }) => {
+  await login(page, 'encarregado', '/inventario');
+  const csv = await download(page, 'Exportar CSV'); expect(csv.subarray(0, 3)).toEqual(Buffer.from([0xef, 0xbb, 0xbf])); expect(csv.toString()).toContain('CONTROLE FICTÍCIO');
+  expect((await download(page, 'Exportar PDF')).subarray(0, 5).toString()).toBe('%PDF-');
+});
+
+test('consulta responde onde o dado está', async ({ page }) => {
+  await login(page, 'cgdp', '/consulta');
+  await choose(page, 'Valor', 'Nome completo'); await expect(page).toHaveURL(/itemId=\d+/);
+  await page.getByRole('button', { name: /Sistema Fictício/ }).click(); await expect(page.getByLabel('Consultar por')).toHaveValue('systems');
+  await expect(page.getByRole('link', { name: 'CONTROLE FICTÍCIO' })).toBeVisible();
+});
+
+test('DPIA: sete etapas, regras da base legal e do risco residual', async ({ page }) => {
+  await login(page, 'cgdp', '/dpias/novo');
+  const next = page.getByRole('button', { name: 'Avançar' }); await expect(next).toBeDisabled();
+  await page.getByLabel(/^Processo/).fill('processo fictício'); await page.getByLabel(/^Atividade/).fill('ponto fictício'); await page.getByLabel(/^Início do tratamento/).fill('2026-01-10'); await next.click();
+  await choose(page, 'Dados pessoais', 'Nome completo'); await choose(page, 'Categoria de titulares', 'Criança dependente'); await choose(page, 'Quantidade de titulares', 'Até 100'); await expect(page.getByText('art. 14')).toBeVisible(); await next.click();
+  await page.getByRole('radio', { name: /^Controlador/ }).check(); await choose(page, 'Finalidade', 'Controle de acesso'); await next.click();
+  await choose(page, 'Base legal', 'Interesse legítimo'); await choose(page, 'Compartilhado com', 'Fornecedor fictício', 'Sem compartilhamento');
+  await expect(page.getByRole('button', { name: 'Remover Fornecedor fictício' })).toHaveCount(0);
+  await choose(page, 'Prazo de retenção', '5 anos'); await yes(page, /transferência internacional/, 'Não'); await yes(page, /são necessários/);
+  // Dado sensível torna a base incompatível, e o campo é limpo.
+  await page.getByRole('button', { name: /^2\. / }).click(); await choose(page, 'Dados sensíveis', 'Biometria'); await next.click(); await next.click();
+  await expect(page.getByRole('button', { name: 'Remover Interesse legítimo' })).toHaveCount(0); await expect(next).toBeDisabled(); await choose(page, 'Base legal', 'Obrigação legal'); await next.click();
+  await choose(page, 'Riscos', 'Acesso indevido'); await choose(page, 'Impactos aos titulares', 'Constrangimento'); await page.getByRole('button', { name: /^Impacto Perdas Graves, probabilidade Eventual/ }).click(); await next.click();
+  await next.click();
+  await expect(page.getByRole('button', { name: /^Impacto Perdas Pequenas, probabilidade Raro:/ })).toBeDisabled();
+  await page.getByRole('button', { name: 'Voltar', exact: true }).click(); await choose(page, 'Controles implementados', 'Controle de senha'); await next.click();
+  await expect(page.getByRole('button', { name: /^Impacto Perdas Gravíssimas, probabilidade Raro:/ })).toBeDisabled();
+  await page.getByRole('button', { name: /^Impacto Perdas Moderadas, probabilidade Raro:/ }).click(); await page.getByLabel(/^Justificativa/).fill(JUSTIFY);
+  await accessible(page, 'DPIA'); await fits(page, 'DPIA');
+  await page.getByRole('button', { name: 'Enviar para aprovação' }).click(); await expect(page.getByText('Pendente de aprovação').first()).toBeVisible();
+});
+
+test('Encarregado aprova com ajuste, confirma a identidade e o parecer é mantido', async ({ page }) => {
+  await login(page, 'encarregado', '/dpias'); await page.getByRole('link', { name: 'PONTO FICTÍCIO' }).click();
+  await page.getByRole('button', { name: /^Impacto Perdas Graves, probabilidade Eventual/ }).click();
+  await expect(page.getByRole('button', { name: 'Aprovar com ajuste' })).toBeDisabled();
+  await page.getByLabel(/^Parecer/).fill('Risco mantido alto até a revisão.'); await page.getByRole('button', { name: 'Aprovar com ajuste' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirmar identidade' }).click(); await page.locator('button[value="encarregado"]').click();
+  await expect(page.getByText('O que você havia preenchido foi mantido.')).toBeVisible(); await expect(page.getByLabel(/^Parecer/)).toHaveValue('Risco mantido alto até a revisão.');
+  await page.getByRole('button', { name: 'Aprovar com ajuste' }).click(); await expect(page.getByText('DPIA aprovado.')).toBeVisible(); await expect(page.getByText('de Baixo para Alto')).toBeVisible();
+});
+
+test('titulares: CPF recusado, identidade antes da resposta, réplica reabre', async ({ page }) => {
+  await login(page, 'encarregado', '/titulares/nova');
+  await page.getByLabel(/^Referência do titular/).fill('Contato do CPF 529.982.247-25'); await expect(page.getByText('Remova o CPF ou o e-mail.')).toBeVisible();
+  await page.getByLabel(/^Referência do titular/).fill('E-mail do Encarregado de 24/12/2026');
+  await page.getByLabel(/^Vínculo/).selectOption({ label: 'Pessoa funcionária' }); await page.getByLabel(/^Natureza/).selectOption({ label: 'Acesso aos dados' }); await page.getByLabel(/^Canal/).selectOption({ label: 'E-mail' }); await page.getByLabel(/^Descrição/).fill('Pede cópia dos dados.');
+  await page.getByRole('button', { name: 'Registrar solicitação' }).click(); await expect(page.getByRole('heading', { name: 'TIT-0001' })).toBeVisible();
+  await expect(page.getByText('Sistema Fictício (1)')).toBeVisible(); await expect(page.getByRole('radio', { name: /^Resposta da Companhia/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Registrar identidade confirmada' }).click();
+  const text = page.getByLabel(/^Texto da resposta/); await expect(text).toHaveValue(/TIT-0001/); await expect(page.getByRole('button', { name: 'Registrar interação' })).toBeDisabled();
+  await text.fill('Segue a cópia solicitada.'); await page.getByRole('button', { name: 'Registrar interação' }).click(); await expect(page.getByText('Respondida', { exact: true })).toBeVisible();
+  await accessible(page, 'titular');
+  await page.getByLabel(/^Resumo da manifestação/).fill('Pede complemento.'); await page.getByRole('button', { name: 'Registrar interação' }).click(); await expect(page.getByText('Solicitação reaberta com novo prazo')).toBeVisible();
+});
+
+test('administração: sugestão aprovada, parâmetro com confirmação de identidade e cópia', async ({ page }) => {
+  await login(page, 'admin', '/administracao/cadastros?aba=suggestions');
+  await page.getByRole('checkbox', { name: 'Dado inventado' }).check(); await page.getByRole('button', { name: 'Aprovar selecionadas (1)' }).click(); await expect(page.getByText('Sugestão aprovada.')).toBeVisible();
+  await page.goto('/administracao/configuracoes?aba=requests'); await page.getByLabel('Prazo de resposta, em dias corridos').fill('10'); await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirmar identidade' }).click(); await page.locator('button[value="admin"]').click();
+  await expect(page.getByLabel('Prazo de resposta, em dias corridos')).toHaveValue('10'); await page.getByRole('button', { name: 'Salvar' }).click(); await expect(page.getByText('Alterações salvas.')).toBeVisible();
+  await page.goto('/administracao/copia'); const copy = await download(page, 'Cópia completa'); expect(JSON.parse(copy.toString())).toMatchObject({ format: 'csd-privacy', kind: 'full' });
+  await page.getByLabel('Arquivo de cópia (JSON)').setInputFiles({ name: 'c.json', mimeType: 'application/json', buffer: Buffer.from(copy.toString().replace('CONTROLE FICT', 'CONTROLE ALTE')) }); await expect(page.getByText('A assinatura do arquivo não confere.')).toBeVisible();
+  await page.getByLabel('Arquivo de cópia (JSON)').setInputFiles({ name: 'c.json', mimeType: 'application/json', buffer: copy }); await expect(page.getByRole('region', { name: 'O que muda' })).toBeVisible(); await page.getByLabel('Digite RESTAURAR para confirmar').first().fill('RESTAURAR'); await page.getByRole('button', { name: 'Restaurar cópia' }).click(); await expect(page.getByText('Cópia restaurada.')).toBeVisible();
+});
+
+test('auditor consulta a trilha, confere a integridade e não edita', async ({ page }) => {
+  await login(page, 'auditoria', '/administracao/trilha');
+  await page.getByRole('button', { name: 'Conferir integridade' }).click(); await expect(page.getByText('A trilha está íntegra.')).toBeVisible();
+  await page.getByLabel('Ação', { exact: true }).selectOption('dpia_approved'); await page.getByRole('button', { name: 'Filtrar' }).click(); await expect(page.getByRole('row')).toHaveCount(2);
+  await page.goto('/inventario'); await expect(page.getByRole('link', { name: 'Nova atividade' })).toHaveCount(0);
+});
+
+test('sem grupo não entra; saída encerra a sessão; idioma muda', async ({ page }) => {
+  await page.goto('/entrar'); await page.getByLabel('Idioma').selectOption('en-US'); await expect(page.getByRole('link', { name: 'Sign in with Microsoft' })).toBeVisible(); await page.getByLabel('Language').selectOption('pt-BR');
+  await page.getByRole('link', { name: 'Entrar com a conta Microsoft' }).click(); await page.locator('button[value="sem-grupo"]').click(); await expect(page.getByText('Sua conta ainda não tem acesso')).toBeVisible();
+  await login(page, 'cgdp'); await page.getByRole('button', { name: 'Sair', exact: true }).click(); await page.waitForURL(/logout|saiu/); await page.goto('/dpias'); await expect(page).toHaveURL(/entrar/);
+});

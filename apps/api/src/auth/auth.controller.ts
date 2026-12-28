@@ -109,7 +109,7 @@ export class AuthController {
     return {
       kind: s.kind, stage: s.stage, userId: s.userId, name: s.userName ?? (s.kind === 'root' ? 'root' : ''), csrfToken: s.csrfToken, environment: this.env.APP_ENV,
       roles: a.roleNames, departments, levels: a.levels, caps: a.caps, allDepartments: a.view.inventory === 'all',
-      session: { idleMinutes: s.kind === 'root' ? 15 : p.idleMinutes, expiresAt: s.expiresAt, revalidateAt: s.kind === 'root' ? null : new Date(s.validatedAt.getTime() + p.revalidateMinutes * 60_000) },
+      session: { idleMinutes: s.kind === 'root' ? 15 : p.idleMinutes, expiresAt: s.expiresAt, revalidateAt: s.kind === 'root' ? null : new Date(s.validatedAt.getTime() + p.revalidateMinutes * 60_000), reauthUntil: s.reauthAt ? new Date(s.reauthAt.getTime() + p.reauthMinutes * 60_000) : null },
     };
   }
   @Post('logout') @HttpCode(200) @AnySession()
