@@ -26,7 +26,7 @@ data "aws_iam_policy_document" "kms" {
     condition {
       test     = "ArnLike"
       variable = "kms:EncryptionContext:aws:logs:arn"
-      values   = ["arn:aws:logs:${var.region}:${local.account}:log-group:/csd-privacy/*"]
+      values   = ["arn:aws:logs:${var.region}:${local.account}:log-group:/csd-privacy/*", "arn:aws:logs:${var.region}:${local.account}:log-group:aws-waf-logs-csd-privacy-*"]
     }
   }
 }

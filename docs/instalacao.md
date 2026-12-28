@@ -1,8 +1,8 @@
 # Instalação
 
 ## 1. Preparar
-1. Definir a P12: região, forma de acesso, RPO e RTO ([ADR 0009](adr/0009-infraestrutura.md)).
-2. Construir as imagens: `make image`. A `app` tem a aplicação e a tela. A `migrate` tem as migrations.
+1. Confirmar a região, as redes com acesso e a retenção do backup ([ADR 0009](adr/0009-infraestrutura.md)).
+2. Construir as imagens: `make image`. Na esteira, `APP_VERSION` recebe o commit e aparece na trilha. A `app` tem a aplicação e a tela. A `migrate` tem as migrations.
 3. No banco, criar o usuário da aplicação: `CREATE ROLE csd_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '...'`.
 4. Gravar os segredos no Secrets Manager:
 
@@ -42,7 +42,8 @@ O sistema não sobe com configuração incompleta ou insegura e informa o nome d
 1. Importar listas e departamentos por CSV.
 2. Vincular os grupos de departamento e os demais perfis.
 3. Preencher Encarregado e substituto.
-4. Uma pessoa autorizada importa o inventário real, no ambiente autorizado.
+4. Enviar o logotipo em Administração, Identidade visual.
+5. Uma pessoa autorizada importa o inventário real, no ambiente autorizado.
 
 ## Emergência: SSO fora do ar
 Definir `BREAKGLASS_ENABLED=true` e `BREAKGLASS_ADR_REF` com a ADR que autoriza, reiniciar e usar a root. Depois, desligar e trocar a senha.
@@ -51,4 +52,4 @@ Definir `BREAKGLASS_ENABLED=true` e `BREAKGLASS_ADR_REF` com a ADR que autoriza,
 Colocar a nova na frente: `k2:<nova>,k1:<antiga>`. A primeira cifra; as demais só decifram. Antes de retirar a antiga: refazer o cadastro da root (`root-reset.js`), que regrava o segredo do autenticador, e gerar novas cópias, porque as assinadas pela chave antiga deixam de ser aceitas.
 
 ## Voltar uma versão
-Subir a imagem anterior. As migrations `0001` e `0002` criam a estrutura; a volta delas é restaurar o backup do banco.
+Subir a imagem anterior. As migrations `0001` e `0002` criam a estrutura; a volta delas é restaurar o backup do banco. As `0003` e `0004` têm `down.sql`. A volta da `0003` perde código HTTP, versão e servidor dos eventos, que deixam de conferir na cadeia: exporte a trilha antes. A volta da `0004` apaga o logotipo.

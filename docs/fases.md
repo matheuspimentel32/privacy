@@ -13,12 +13,14 @@ Situação em 28/12/2026. As fases foram feitas em sequência, sem parada, por d
 | 6. Titulares | Protocolo, prazos, interações, modelo de resposta | Encarregado, em Titulares |
 | 7. Painel, avisos e cópia | Indicadores, avisos, cópia assinada e restauração | Painel; Administração, Cópia e restauração |
 | 8. Endurecimento | Testes de tela, prova das travas, revisão de segurança, Terraform, documentação | `make check`, `make e2e`, `npm run test:guards` |
+| Acréscimos | Logotipo pela tela, trilha conforme a OWASP, OWASP Top 10 em cada tela | Administração, Identidade visual; [trilha.md](trilha.md); [owasp-por-tela.md](owasp-por-tela.md) |
 
 ## Testado
 
-- 242 testes automáticos: 205 da API com PostgreSQL real, 30 das regras e 7 da tela. Cobertura da API: 92% das linhas e 76% dos desvios.
-- 16 testes no navegador: instalação pela root, jornada completa dos módulos e todas as telas em 390, 768, 1366 e 1920 px, com verificação automática de acessibilidade.
-- 49 travas de segurança desligadas uma a uma, todas acusadas por algum teste.
+- 305 testes automáticos: 267 da API com PostgreSQL real, 31 das regras e 7 da tela. Cobertura da API: 94% das linhas e 79% dos desvios.
+- 46 testes no navegador: instalação pela root, jornada completa dos módulos, OWASP Top 10 nas 27 telas e todas as telas em 390, 768, 1366 e 1920 px, com verificação automática de acessibilidade.
+- 62 travas de segurança desligadas uma a uma, todas acusadas por algum teste.
+- Ida e volta das migrations `0003` e `0004` em cópia temporária, com contagem por tabela igual.
 - Cópia diária da trilha no armazenamento local, com exclusão recusada.
 - Imagens sem root, com disco só de leitura e sem privilégios. Terraform com `validate`.
 - Importação pela tela das 203 listas iniciais e de um inventário fictício.
@@ -36,4 +38,4 @@ Situação em 28/12/2026. As fases foram feitas em sequência, sem parada, por d
 
 ## Diferenças da especificação
 
-React 19 e SeaweedFS (ADRs 0001 e 0003), logotipo oficial ausente (texto "CSD BR") e listas iniciais fora da instalação (ADR 0010).
+React 19 e SeaweedFS (ADRs 0001 e 0003), logotipo enviado pela tela (ADR 0012) e listas iniciais fora da instalação (ADR 0010).

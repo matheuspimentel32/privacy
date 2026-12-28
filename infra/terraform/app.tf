@@ -145,6 +145,12 @@ resource "aws_lb" "main" {
   subnets                    = var.private_subnet_ids
   drop_invalid_header_fields = true
   enable_deletion_protection = true
+  access_logs {
+    bucket  = aws_s3_bucket.access.id
+    prefix  = "alb"
+    enabled = true
+  }
+  depends_on = [aws_s3_bucket_policy.access]
 }
 resource "aws_lb_target_group" "app" {
   name        = local.name

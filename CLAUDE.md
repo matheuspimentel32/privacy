@@ -21,7 +21,7 @@
 ## Limites de escopo (não implementar)
 - Dados ou documentos de titulares, e-mail ao titular, prestadores de serviço, incidentes, abas Aderência e RACI.
 - Bypass de login ou modo sem autenticação. Em DEV, use o IdP local (`tools/dev-idp`), com uma pessoa por perfil.
-- Logotipo: usar o texto "CSD BR" até receber o oficial.
+- Logotipo: enviado em Administração, Identidade visual (ADR 0012). Não versionar nem recriar. Sem envio, a tela mostra "CSD BR".
 
 ## Dados
 - `docs/insumos/` fica fora do git. O repositório sai sem registros, sem listas iniciais e sem nomes reais de sistemas.
@@ -42,7 +42,7 @@
 - Risco residual nunca passa do inerente. Sem controle implementado, é igual a ele.
 - Titulares: sem nome, e-mail ou documento. CPF e e-mail são recusados na tela e no servidor.
 - Pessoa vinculada pelo Object ID, nunca pelo e-mail.
-- Trilha sem UPDATE nem DELETE. Nunca registrar senha, código, token, cookie, assertion, segredo ou conteúdo de campo livre.
+- Trilha sem UPDATE nem DELETE. Ação nova entra em `docs/trilha.md` e tela nova em `e2e/tests/pages.ts`: o teste exige. Nunca registrar senha, código, token, cookie, assertion, segredo ou conteúdo de campo livre.
 - Conta root: única conta local, senha inicial aleatória gerada no servidor (`npm run root:reset -w @csd/api`), troca e TOTP obrigatórios, desligada com o SSO ativo.
 
 ## Segurança

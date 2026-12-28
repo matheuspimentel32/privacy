@@ -37,5 +37,6 @@ A publicação é da DOP. Nada neste repositório faz deploy. Passos em [docs/in
 
 - [CLAUDE.md](CLAUDE.md): como trabalhar no código.
 - [docs/fases.md](docs/fases.md): entregas, evidências e o que não foi verificado.
-- [docs/adr](docs/adr): decisões. [docs/seguranca.md](docs/seguranca.md): revisão OWASP ASVS e Top 10.
+- [docs/adr](docs/adr): decisões. [docs/seguranca.md](docs/seguranca.md): revisão OWASP ASVS e Top 10. [docs/owasp-por-tela.md](docs/owasp-por-tela.md): resultado em cada tela.
+- [docs/trilha.md](docs/trilha.md): o que a trilha de auditoria registra.
 - [docs/governance](docs/governance): aprovações e registro de bibliotecas.

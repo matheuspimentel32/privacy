@@ -6,20 +6,32 @@ Revisão feita pelo próprio desenvolvimento em 28/12/2026, com a OWASP ASVS ní
 
 | Item | Como está coberto | Evidência |
 |---|---|---|
-| A01 Acesso | Regra por rota, alcance por departamento, 404 uniforme, CSRF, anti-SSRF nos metadados | `security`, `barriers`, `inventory`, `dpia` |
-| A02 Configuração | CSP sem `unsafe-inline`, HSTS, partida segura, sem CORS, sem credencial padrão | `security`; varredura das telas |
+| A01 Acesso | Regra por rota, alcance por departamento, 404 uniforme, CSRF, anti-SSRF nos metadados | `security`, `barriers`, `inventory`, `dpia`, `owasp` |
+| A02 Configuração | CSP sem `unsafe-inline`, HSTS, partida segura, sem CORS, sem credencial padrão | `security`, `owasp`; varredura das telas |
 | A03 Cadeia de suprimentos | Lockfile, versões exatas, `npm audit`, Trivy, SBOM, imagens por digest | CI (não executado no GitLab) |
 | A04 Criptografia | TLS verificado, AES-256-GCM, argon2id, KMS, rotação por identificador | `root`, `admin`, Terraform |
-| A05 Injeção | Prisma, texto escapado, XML sem DTD, fórmula neutralizada em CSV | `security`, `saml`, `shared` |
+| A05 Injeção | Prisma, texto escapado, XML sem DTD, fórmula neutralizada em CSV, logotipo reescrito | `security`, `saml`, `shared`, `owasp`, `brand` |
 | A06 Desenho | Separação de funções, controle de versão, idempotência | `dpia`, `inventory`, `admin` |
 | A07 Autenticação | SAML conferido, revalidação, confirmação de identidade, root com TOTP e bloqueio | `saml`, `root` |
 | A08 Integridade | Cadeia de hash, assinatura da cópia, Object Lock | `security`, `admin`; exclusão recusada no armazenamento local |
-| A09 Registro | Trilha completa, avisos no aplicativo, SIEM preparado | `security` |
-| A10 Exceções | Negar em caso de erro, mensagem genérica com código, transação desfeita | `security` |
+| A09 Registro | Trilha conforme a OWASP ([trilha.md](trilha.md)), avisos de tentativas repetidas, SIEM preparado | `security`, `trail` |
+| A10 Exceções | Negar em caso de erro, mensagem genérica com código, transação desfeita | `security`, `owasp`, `trail` |
+
+O resultado em cada uma das 27 telas está em [owasp-por-tela.md](owasp-por-tela.md).
+
+## Achados desta conferência, já corrigidos
+
+| Achado | Gravidade | Correção |
+|---|---|---|
+| Recusas de validação, de registro e de limite não ficavam na trilha | Média | Toda recusa passa pela trilha |
+| Leitura de atividade, DPIA e solicitação não ficava na trilha | Média | `record_viewed`, gravado antes da entrega |
+| Tela de Cópia, grupos e Encarregado ignoravam falha ao carregar listas | Baixa | Mostram a mensagem com o código da ocorrência |
+| Número no endereço aceitava notação científica (`1e9`) | Baixa | Só algarismos |
+| Excluir pessoa inexistente devolvia conflito, e não "não encontrado" | Baixa | Responde 404, como as demais |
 
 ## Prova das travas
 
-`npm run test:guards` desliga 49 travas, uma por vez, em cópia temporária. As 49 fazem algum teste falhar. Na primeira execução, 11 não faziam: 4 tinham uma segunda barreira que segurava o caso e 7 não tinham teste suficiente. Todas foram corrigidas.
+`npm run test:guards` desliga 62 travas, uma por vez, em cópia temporária. As 62 fazem algum teste falhar.
 
 ## Riscos conhecidos
 
@@ -30,6 +42,8 @@ Revisão feita pelo próprio desenvolvimento em 28/12/2026, com a OWASP ASVS ní
 | Fila do SIEM cresce sem consumo | ADR 0004, depende da P11 |
 | Um administrador de banco com acesso de dono pode desligar os gatilhos | A conferência da cadeia acusa, e a cópia com Object Lock preserva o original do dia |
 | Rascunho de formulário fica no navegador durante a confirmação de identidade | Só na aba, apagado ao voltar e na saída |
+| O log do balanceador guarda o endereço completo, com o que foi digitado em busca | Bucket próprio, sem acesso público, com prazo de guarda |
+| Quem envia o logotipo pode publicar imagem imprópria | Só administrador, com confirmação de identidade e registro na trilha |
 | Texto livre pode receber dado pessoal fora do padrão de CPF ou e-mail | Orientação na tela. A detecção não alcança nomes |
 
 ## O que falta antes de dados reais

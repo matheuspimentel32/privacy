@@ -1,5 +1,8 @@
-# Sem valor padrão nos itens pendentes de decisão (P12): região, forma de acesso, RPO e RTO.
-variable "region" { type = string }
+# Sem valor padrão no que ainda depende de confirmação (ADR 0009).
+variable "region" {
+  description = "Provável: us-east-1 (Norte da Virgínia). Informar no ambiente."
+  type        = string
+}
 variable "environment" {
   type = string
   validation {
@@ -44,7 +47,7 @@ variable "migrate_image" {
   }
 }
 variable "backup_retention_days" {
-  description = "Depende do RPO (P12)."
+  description = "Depende do RPO, definido pela governança (ADR 0009)."
   type        = number
   validation {
     condition     = var.backup_retention_days >= 7 && var.backup_retention_days <= 35
