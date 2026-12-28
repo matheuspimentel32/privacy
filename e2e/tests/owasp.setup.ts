@@ -13,5 +13,5 @@ setup('sessões e texto malicioso gravado', async ({ browser }) => {
   const d = (await form('cgdp', '/dpias/form')).lists;
   await send('cgdp', '/dpias', { processName: `Processo ${EVIL}`, activityName: `Atividade ${EVIL}`, startDate: '2026-01-10', role: 'CONTROLLER', internationalTransfer: false, allDataNecessary: true, inherent: { p: 3, i: 3 }, residual: { p: 2, i: 2 }, justification: `Texto de justificativa ${EVIL}`, options: { personalData: one(d.personalData!), subjects: one(d.subjects!), volume: one(d.volumes!), purposes: one(d.purposes!), legalBasis: one(d.legalBases!, 'Obrigação'), sharing: one(d.sharing!, 'Sem'), retention: one(d.retentionDpia!), risks: one(d.risks!), impacts: one(d.impacts!), controls: one(d.controls!) } });
   const q = (await form('encarregado', '/requests/form')).lists;
-  await send('encarregado', '/requests', { holderReference: `Contato ${EVIL}`, linkId: q.subjects![0]!.id, natureId: q.requestNatures![0]!.id, channelId: q.requestChannels![0]!.id, receivedAt: '2026-12-20', description: EVIL });
+  await send('encarregado', '/requests', { holderName: `Titular ${EVIL}`.slice(0, 120), holderEmail: 'titular@example.com', linkId: q.subjects![0]!.id, natureId: q.requestNatures![0]!.id, channelId: q.requestChannels![0]!.id, receivedAt: '2026-12-20', description: EVIL });
 });

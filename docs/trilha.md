@@ -60,7 +60,7 @@ Gravidade: 1 a 4 informativa, 5 e 6 atenção, 7 a 10 crítica. Sem indicação,
 | Leitura | `record_viewed` (2), `lookup_viewed` (2), `users_viewed` (2), `audit_viewed` |
 | Inventário | `activity_created`, `activity_updated`, `activity_reviewed` (4 ou 6), `activity_returned` (4), `activity_exported` (5), `inventory_exported` (5), `inventory_imported` (5), `lookup_exported` (5) |
 | DPIA | `dpia_created`, `dpia_updated`, `dpia_reassessed`, `dpia_approved` (4 ou 6), `dpia_returned` (4), `dpia_decided` (6) |
-| Titulares | `request_created`, `request_identity_confirmed`, `request_answered`, `request_statement`, `request_reopened`, `request_closed` |
+| Titulares | `request_created`, `request_identity_confirmed`, `request_holder_updated`, `request_answered`, `request_statement`, `request_reopened`, `request_closed` |
 | Cadastros | `option_created` (4), `option_updated` (4 ou 6), `option_renamed` (4 ou 6), `option_deleted` (5), `options_reordered`, `option_suggested`, `option_approved` (4), `option_merged` (5), `lists_imported` (5), `lists_exported` (5), `department_created` (4), `department_updated` (4), `department_deleted` (5), `process_created` (3 ou 4), `process_updated` (4), `process_moved` (4), `process_deleted` (5), `org_imported` (5) |
 | Configuração | `field_updated` (4), `custom_field_created` (4), `custom_field_updated` (4), `steps_renamed` (4), `matrix_changed` (7), `parameter_changed` (4 ou 7), `logo_changed` (5), `logo_removed` (5) |
 | Perfis e pessoas | `role_created` (8), `role_updated` (8), `role_deleted` (8), `group_linked` (8), `group_unlinked` (8), `user_activated` (7), `user_deactivated` (7), `user_erased` (7) |

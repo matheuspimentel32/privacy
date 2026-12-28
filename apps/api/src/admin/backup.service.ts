@@ -11,7 +11,9 @@ type Rows = Record<string, unknown>[];
 const CONFIG = ['optionList', 'optionItem', 'customField', 'fieldConfig', 'stepLabel', 'parameter', 'riskMatrixVersion'] as const;
 const RECORDS = ['department', 'process', 'activity', 'activityOption', 'activityReview', 'dpia', 'dpiaOption', 'dpiaDecision', 'subjectRequest', 'subjectInteraction', 'customValue'] as const;
 type Table = (typeof CONFIG)[number] | (typeof RECORDS)[number];
-interface Backup { format: 'csd-privacy'; version: 1; kind: 'full' | 'config'; createdAt: string; author: number | null; data: Partial<Record<Table, Rows>>; keyId: string; hmac: string }
+/** Muda quando a estrutura das tabelas copiadas muda. A cópia de outra versão é recusada. */
+const VERSION = 2;
+interface Backup { format: 'csd-privacy'; version: number; kind: 'full' | 'config'; createdAt: string; author: number | null; data: Partial<Record<Table, Rows>>; keyId: string; hmac: string }
 interface Delegate { findMany(a?: unknown): Promise<Rows>; createMany(a: { data: Rows; skipDuplicates?: boolean }): Promise<unknown>; deleteMany(): Promise<unknown>; count(): Promise<number> }
 const table = (tx: Tx, t: Table): Delegate => tx[t] as unknown as Delegate;
 const ORDER: Partial<Record<Table, object>> = { activityOption: [{ activityId: 'asc' }, { field: 'asc' }, { position: 'asc' }], dpiaOption: [{ dpiaId: 'asc' }, { field: 'asc' }, { position: 'asc' }], optionList: { key: 'asc' }, parameter: { key: 'asc' }, stepLabel: { module: 'asc' }, fieldConfig: [{ module: 'asc' }, { field: 'asc' }] };
@@ -30,7 +32,7 @@ export class BackupService {
   }
   async build(kind: 'full' | 'config', author: number | null): Promise<Buffer> {
     const data = await this.db.client.$transaction((tx) => this.collect(kind, tx), { isolationLevel: 'RepeatableRead', timeout: 60_000 });
-    const body = { format: 'csd-privacy' as const, version: 1 as const, kind, createdAt: new Date().toISOString(), author, data };
+    const body = { format: 'csd-privacy' as const, version: VERSION, kind, createdAt: new Date().toISOString(), author, data };
     return Buffer.from(JSON.stringify({ ...body, ...this.crypto.sign(canonical(body)) }));
   }
   private open(raw: unknown): Backup {
@@ -41,7 +43,7 @@ export class BackupService {
     const { keyId, hmac, ...body } = b;
     // Assinatura antes de qualquer outra leitura do conteúdo.
     if (!this.crypto.verify(canonical(body), keyId, hmac)) throw refuse('BACKUP_SIGNATURE');
-    if (b.format !== 'csd-privacy' || b.version !== 1 || !['full', 'config'].includes(b.kind)) throw refuse('BACKUP_VERSION');
+    if (b.format !== 'csd-privacy' || b.version !== VERSION || !['full', 'config'].includes(b.kind)) throw refuse('BACKUP_VERSION');
     const expected: readonly string[] = b.kind === 'full' ? [...CONFIG, ...RECORDS] : CONFIG;
     if (!b.data || Object.keys(b.data).length !== expected.length || expected.some((t) => !Array.isArray(b.data[t as Table]))) throw refuse('BACKUP_INVALID');
     return b;

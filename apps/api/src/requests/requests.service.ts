@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { addDays, containsHolderData, type CustomValues, daysBetween, fromDay, hasPlaceholder, type interactionInput, OPEN_REQUEST_STATUS, type RequestInput, type requestQuery, type RequestStatus, today, toDay } from '@csd/shared';
+import { addDays, containsHolderData, type CustomValues, daysBetween, fromDay, hasPlaceholder, type holderInput, type interactionInput, OPEN_REQUEST_STATUS, type RequestInput, type requestQuery, type RequestStatus, today, toDay } from '@csd/shared';
 import type { z } from 'zod';
 import { OptionsService } from '../admin/options.service.js';
 import { actor } from '../core/context.js';
@@ -17,17 +17,21 @@ const include = { link: true, nature: true, channel: true } satisfies Prisma.Sub
 export class RequestsService {
   constructor(@Inject(Db) private readonly db: Db, @Inject(Params) private readonly params: Params, @Inject(OptionsService) private readonly options: OptionsService, @Inject(InventoryReader) private readonly inventory: InventoryReader) {}
 
+  /** Nome e e-mail do titular só para quem responde. Quem consulta vê que existem, sem o conteúdo. */
+  private canEdit(): boolean { return actor().access.levels.requests === 2; }
+  /** Endereços do Encarregado e do substituto: assinam a resposta e não são dado do titular. */
+  private async officers(): Promise<string[]> { const o = await this.params.get('officer'); return [o.email, o.substituteEmail].filter(Boolean); }
   /** CPF ou e-mail em qualquer texto livre é recusado. A trilha registra a recusa, nunca o conteúdo. */
-  private async noHolderData(texts: Record<string, string>, custom: CustomValues = {}): Promise<void> {
+  private async noHolderData(texts: Record<string, string>, custom: CustomValues = {}, allowed: string[] = []): Promise<void> {
     const all = { ...texts, ...Object.fromEntries(Object.entries(custom).flatMap(([k, v]) => (typeof v === 'string' ? [[`custom:${k}`, v]] : v.flatMap((o) => ('text' in o ? [[`custom:${k}`, o.text]] : []))))) };
-    const bad = Object.entries(all).filter(([, v]) => containsHolderData(v)).map(([field]) => ({ field, code: 'HOLDER_DATA' }));
+    const bad = Object.entries(all).filter(([, v]) => containsHolderData(v, allowed)).map(([field]) => ({ field, code: 'HOLDER_DATA' }));
     if (!bad.length) return;
     await this.db.log({ module: 'requests', action: 'holder_data_refused', result: 'denied', reason: bad.map((b) => b.field).join(','), severity: 5 });
     throw invalid(bad);
   }
   private summary(r: Prisma.SubjectRequestGetPayload<{ include: typeof include }>) {
     const isOpen = open.includes(r.status as RequestStatus);
-    return { id: r.id, protocol: protocol(r.id), holderReference: r.holderReference, nature: r.nature.name, status: r.status, dueDate: toDay(r.dueDate), daysLeft: isOpen ? daysBetween(today(), toDay(r.dueDate)) : null };
+    return { id: r.id, protocol: protocol(r.id), holderName: this.canEdit() ? r.holderName : null, nature: r.nature.name, status: r.status, dueDate: toDay(r.dueDate), daysLeft: isOpen ? daysBetween(today(), toDay(r.dueDate)) : null };
   }
   async list(q: z.output<typeof requestQuery>) {
     const { alertDays } = await this.params.get('requests');
@@ -47,23 +51,25 @@ export class RequestsService {
     const r = await this.db.client.subjectRequest.findUnique({ where: { id }, include: { ...include, interactions: { orderBy: { id: 'asc' } } } });
     if (!r) throw notFound();
     const [p, officer, custom, names] = await Promise.all([this.params.get('requests'), this.params.get('officer'), this.options.customOf('request', [id]), people(this.db.client, [...r.interactions.map((i) => i.actorId), r.identityConfirmedBy])]);
-    const { access } = actor(), edit = access.levels.requests === 2, isOpen = open.includes(r.status as RequestStatus);
+    const { access } = actor(), edit = this.canEdit(), isOpen = open.includes(r.status as RequestStatus);
     const where = await this.inventory.load(access.view.inventory, { options: { some: { field: 'subjects', itemId: r.linkId } } });
-    const vars: Record<string, string> = { protocolo: protocol(r.id), natureza: r.nature.name.toLocaleLowerCase('pt-BR'), encarregado: officer.name, email: officer.email };
+    const vars: Record<string, string> = { protocolo: protocol(r.id), natureza: r.nature.name.toLocaleLowerCase('pt-BR'), encarregado: officer.name, email: officer.email, titular: r.holderName };
+    // O nome também aparece na saudação das respostas registradas.
+    const seen = (s: string) => (edit || !r.holderName ? s : s.replaceAll(r.holderName, '[titular]'));
     return {
-      ...this.summary(r), version: r.version, link: { id: r.linkId, name: r.link.name }, channel: r.channel.name, receivedAt: toDay(r.receivedAt), description: r.description, evidenceRef: r.evidenceRef, alertDays: p.alertDays,
+      ...this.summary(r), version: r.version, link: { id: r.linkId, name: r.link.name }, channel: r.channel.name, receivedAt: toDay(r.receivedAt), description: seen(r.description), evidenceRef: seen(r.evidenceRef), holderEmail: edit ? r.holderEmail : null, officerEmails: edit ? await this.officers() : [], alertDays: p.alertDays,
       identity: r.identityConfirmedAt ? { at: r.identityConfirmedAt, by: names.get(r.identityConfirmedBy ?? 0) ?? null } : null, requireIdentity: p.requireIdentity, custom: custom.get(id) ?? [],
-      interactions: r.interactions.map((i) => ({ kind: i.kind, text: i.text, evidenceRef: i.evidenceRef, at: i.createdAt, by: i.actorId ? (names.get(i.actorId) ?? null) : null })),
+      interactions: r.interactions.map((i) => ({ kind: i.kind, text: seen(i.text), evidenceRef: seen(i.evidenceRef), at: i.createdAt, by: i.actorId ? (names.get(i.actorId) ?? null) : null })),
       locate: { systems: countItems(where, 'systems'), activities: where.map((a) => ({ id: a.id, name: a.name, process: a.processName })), departments: [...new Set(where.map((a) => a.departmentName))] },
-      // {encarregado} e {email} sem cadastro ficam no texto, e o registro é recusado até serem preenchidos.
-      template: p.replyTemplate.replace(/\{(protocolo|natureza|encarregado|email)\}/g, (all, k: string) => vars[k] || all),
-      can: { edit, confirmIdentity: edit && !r.identityConfirmedAt && isOpen, reply: edit && (!!r.identityConfirmedAt || !p.requireIdentity), close: edit && r.status === 'ANSWERED' },
+      // Campo sem cadastro fica no texto, e o registro é recusado até ele ser preenchido.
+      template: !edit ? '' : p.replyTemplate.replace(/\{(protocolo|natureza|titular|encarregado|email)\}/g, (all, k: string) => vars[k] || all),
+      can: { edit, editHolder: edit && isOpen, confirmIdentity: edit && !r.identityConfirmedAt && isOpen, reply: edit && (!!r.identityConfirmedAt || !p.requireIdentity), close: edit && r.status === 'ANSWERED' },
     };
   }
 
   async create(d: RequestInput, key?: string): Promise<{ id: number }> {
     if (d.receivedAt > today()) throw invalid([{ field: 'receivedAt', code: 'INVALID' }]);
-    await this.noHolderData({ holderReference: d.holderReference, description: d.description, evidenceRef: d.evidenceRef }, d.custom);
+    await this.noHolderData({ holderName: d.holderName, description: d.description, evidenceRef: d.evidenceRef }, d.custom);
     const { userId } = actor();
     return this.db.once(key, userId, async (tx, log) => {
       const [p, cfg] = await Promise.all([this.params.get('requests', tx), this.options.formConfig('requests', tx)]);
@@ -72,12 +78,28 @@ export class RequestsService {
       const pick = async (list: string, field: string, id: number) => (await this.options.resolve(tx, log, list, field, [{ id }], [], false))[0]!;
       const linkId = await pick('subjects', 'link', d.linkId), natureId = await pick('requestNatures', 'nature', d.natureId), channelId = await pick('requestChannels', 'channel', d.channelId);
       const r = await tx.subjectRequest.create({ data: {
-        holderReference: d.holderReference, linkId, natureId, channelId, receivedAt: fromDay(d.receivedAt), dueDate: fromDay(addDays(d.receivedAt, p.dueDays)), description: d.description, evidenceRef: d.evidenceRef, createdBy: userId,
+        holderName: d.holderName, holderEmail: d.holderEmail, linkId, natureId, channelId, receivedAt: fromDay(d.receivedAt), dueDate: fromDay(addDays(d.receivedAt, p.dueDays)), description: d.description, evidenceRef: d.evidenceRef, createdBy: userId,
         interactions: { create: { kind: 'CREATED', actorId: userId } },
       } });
       await this.options.saveCustom(tx, 'requests', 'request', r.id, d.custom, cfg);
       log({ module: 'requests', action: 'request_created', entityType: 'subject_request', entityId: r.id, after: { linkId, natureId, channelId, receivedAt: d.receivedAt, dueDate: toDay(r.dueDate) } });
       return { id: r.id };
+    });
+  }
+  /** Corrige nome ou e-mail enquanto a solicitação está em aberto. Trocar o e-mail desfaz a confirmação de identidade: ela valia para o endereço anterior. */
+  async updateHolder(id: number, d: z.output<typeof holderInput>): Promise<{ id: number }> {
+    await this.noHolderData({ holderName: d.holderName });
+    const { userId } = actor();
+    return this.db.tx(async (tx, log) => {
+      const r = await tx.subjectRequest.findUnique({ where: { id } });
+      if (!r) throw notFound();
+      if (!open.includes(r.status as RequestStatus)) throw new AppError('CONFLICT', 409);
+      const fields = (['holderName', 'holderEmail'] as const).filter((f) => r[f] !== d[f]), reset = !!r.identityConfirmedAt && r.holderEmail.toLowerCase() !== d.holderEmail.toLowerCase();
+      if (!fields.length) return { id };
+      mustChange(await tx.subjectRequest.updateMany({ where: { id, version: d.version, status: r.status }, data: { holderName: d.holderName, holderEmail: d.holderEmail, ...(reset ? { identityConfirmedAt: null, identityConfirmedBy: null } : {}), version: { increment: 1 } } }));
+      await tx.subjectInteraction.create({ data: { requestId: id, kind: 'HOLDER_UPDATED', actorId: userId } });
+      log({ module: 'requests', action: 'request_holder_updated', entityType: 'subject_request', entityId: id, after: { fields, identityReset: reset }, severity: 5 });
+      return { id };
     });
   }
   async confirmIdentity(id: number, version: number): Promise<{ id: number }> {
@@ -93,7 +115,7 @@ export class RequestsService {
     });
   }
   async interact(id: number, d: z.output<typeof interactionInput>): Promise<{ id: number; reopened: boolean }> {
-    await this.noHolderData({ text: d.text, evidenceRef: d.evidenceRef });
+    await this.noHolderData({ text: d.text, evidenceRef: d.evidenceRef }, {}, await this.officers());
     const { userId } = actor(), reply = d.kind === 'COMPANY_REPLY';
     if (reply && hasPlaceholder(d.text)) throw invalid([{ field: 'text', code: 'PLACEHOLDER' }]);
     return this.db.tx(async (tx, log) => {

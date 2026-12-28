@@ -429,7 +429,9 @@ model CustomValue {
 /// Sem nome, e-mail ou documento do titular (P1).
 model SubjectRequest {
   id                  Int                  @id @default(autoincrement())
-  holderReference     String               @map("holder_reference")
+  /// Só para responder à solicitação. Nunca vai para a trilha, os avisos ou o SIEM.
+  holderName          String               @default("") @map("holder_name")
+  holderEmail         String               @default("") @map("holder_email")
   linkId              Int                  @map("link_id")
   natureId            Int                  @map("nature_id")
   channelId           Int                  @map("channel_id")

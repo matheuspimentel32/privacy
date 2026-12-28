@@ -102,6 +102,6 @@ export async function kit(h: Harness) {
     activity: (departmentId: number, o: Record<string, unknown> = {}, options: Record<string, unknown> = {}) => ({ departmentId, process: { name: 'Processo A' }, name: 'Atividade A', description: 'Descrição da atividade', role: 'CONTROLLER', essential: true, options: { personalData: ref(cpf), subjects: ref(people), purposes: ref(purpose), legalBases: ref(law), systems: ref(sysA), ...options }, ...o }),
     dpia: (o: Record<string, unknown> = {}, options: Record<string, unknown> = {}) => ({ processName: 'Processo D', activityName: 'Atividade D', startDate: '2026-01-10', role: 'CONTROLLER', internationalTransfer: false, allDataNecessary: true, inherent: { p: 4, i: 4 }, residual: { p: 2, i: 3 }, justification: 'O controle reduz a probabilidade do evento.',
       options: { personalData: ref(cpf), subjects: ref(people), volume: ref(volume), purposes: ref(purpose), legalBasis: ref(law), sharing: ref(none), retention: ref(keep), risks: ref(risk), impacts: ref(impact), controls: ref(mfa), ...options }, ...o }),
-    request: (o: Record<string, unknown> = {}) => ({ holderReference: 'Caixa do Encarregado, mensagem de 24/12/2026, 10h30', linkId: people, natureId: nature, channelId: channel, receivedAt: '2026-12-20', description: 'Pede acesso aos dados.', ...o }),
+    request: (o: Record<string, unknown> = {}) => ({ holderName: 'Titular Fictício', holderEmail: 'titular@example.com', linkId: people, natureId: nature, channelId: channel, receivedAt: '2026-12-20', description: 'Pede acesso aos dados.', ...o }),
   };
 }

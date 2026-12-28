@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Post, Put, Query, Res } from '@nestjs/common';
 import {
-  type ActivityInput, activityInput, auditQuery, bulkIds, customFieldInput, customFieldUpdate, departmentInput, type DpiaInput, dpiaDecision, dpiaInput, dpiaQuery, fieldConfigInput, fieldModule, type FieldModule, formatQuery, groupInput, guid, idParam,
+  type ActivityInput, activityInput, auditQuery, bulkIds, customFieldInput, customFieldUpdate, departmentInput, type DpiaInput, dpiaDecision, dpiaInput, dpiaQuery, fieldConfigInput, fieldModule, type FieldModule, formatQuery, groupInput, guid, holderInput, idParam,
   interactionInput, inventoryQuery, listKey, line, lookupQuery, matrixUpdate, mergeInput, metadataFetch, optionItemInput, type OptionItemInput, optionItemUpdate, PARAMETER_KEYS, type ParameterKey, parameterUpdate, paging, processInput, reorderInput, requestInput, type RequestInput,
   requestQuery, reviewDecision, roleInput, type RoleInput, ssoInput, type SsoInput, stepLabelsInput, toCsv, today, typedConfirm, versionOnly, withVersion,
 } from '@csd/shared';
@@ -151,6 +151,8 @@ export class RequestsController {
   detail(@Id() id: number) { return this.db.seen(this.svc.detail(id), { module: 'requests', action: 'record_viewed', entityType: 'subject_request', entityId: id }); }
   @Post() @CanEdit('requests')
   create(@Body(zod(requestInput)) d: RequestInput, @Headers('idempotency-key') key?: string) { return this.svc.create(d, key); }
+  @Put(':id/holder') @CanEdit('requests')
+  holder(@Id() id: number, @Body(zod(holderInput)) d: Out<typeof holderInput>) { return this.svc.updateHolder(id, d); }
   @Post(':id/identity') @HttpCode(200) @CanEdit('requests')
   identity(@Id() id: number, @Body(zod(versionOnly)) d: { version: number }) { return this.svc.confirmIdentity(id, d.version); }
   @Post(':id/interactions') @HttpCode(200) @CanEdit('requests')

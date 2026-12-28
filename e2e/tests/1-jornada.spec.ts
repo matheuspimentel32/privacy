@@ -118,13 +118,13 @@ test('Encarregado aprova com ajuste, confirma a identidade e o parecer é mantid
 
 test('titulares: CPF recusado, identidade antes da resposta, réplica reabre', async ({ page }) => {
   await login(page, 'encarregado', '/titulares/nova');
-  await page.getByLabel(/^Referência do titular/).fill('Contato do CPF 529.982.247-25'); await expect(page.getByText('Remova o CPF ou o e-mail.')).toBeVisible();
-  await page.getByLabel(/^Referência do titular/).fill('E-mail do Encarregado de 24/12/2026');
+  await page.getByLabel(/^Nome do titular/).fill('Contato do CPF 529.982.247-25'); await expect(page.getByText('Remova o CPF ou o e-mail deste campo.')).toBeVisible();
+  await page.getByLabel(/^Nome do titular/).fill('Titular Fictício'); await page.getByLabel(/^E-mail do titular/).fill('titular@example.com');
   await page.getByLabel(/^Vínculo/).selectOption({ label: 'Pessoa funcionária' }); await page.getByLabel(/^Natureza/).selectOption({ label: 'Acesso aos dados' }); await page.getByLabel(/^Canal/).selectOption({ label: 'E-mail' }); await page.getByLabel(/^Descrição/).fill('Pede cópia dos dados.');
   await page.getByRole('button', { name: 'Registrar solicitação' }).click(); await expect(page.getByRole('heading', { name: 'TIT-0001' })).toBeVisible();
   await expect(page.getByText('Sistema Fictício (1)')).toBeVisible(); await expect(page.getByRole('radio', { name: /^Resposta da Companhia/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Registrar identidade confirmada' }).click();
-  const text = page.getByLabel(/^Texto da resposta/); await expect(text).toHaveValue(/TIT-0001/); await expect(page.getByRole('button', { name: 'Registrar interação' })).toBeDisabled();
+  const text = page.getByLabel(/^Texto da resposta/); await expect(text).toHaveValue(/Titular Fictício[\s\S]*TIT-0001/); await expect(page.getByRole('button', { name: 'Registrar interação' })).toBeDisabled();
   await text.fill('Segue a cópia solicitada.'); await page.getByRole('button', { name: 'Registrar interação' }).click(); await expect(page.getByText('Respondida', { exact: true })).toBeVisible();
   await accessible(page, 'titular');
   await page.getByLabel(/^Resumo da manifestação/).fill('Pede complemento.'); await page.getByRole('button', { name: 'Registrar interação' }).click(); await expect(page.getByText('Solicitação reaberta com novo prazo')).toBeVisible();

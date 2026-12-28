@@ -57,8 +57,11 @@ export type DpiaInput = z.infer<typeof dpiaInput>;
 export const dpiaDecision = z.strictObject({ action: z.enum(['approve', 'return']), position: position.optional(), opinion: text(600).default(''), version });
 export const reviewDecision = z.strictObject({ action: z.enum(['confirm', 'return']), note: text(300).default(''), version });
 
+/** Só o necessário para responder ao titular. Documento não é aceito. */
+const holder = { holderName: line(120).min(1), holderEmail: z.string().trim().max(254).pipe(z.email()) };
+export const holderInput = z.strictObject({ ...holder, version });
 export const requestInput = z.strictObject({
-  holderReference: line(200).min(1), linkId: id, natureId: id, channelId: id, receivedAt: day,
+  ...holder, linkId: id, natureId: id, channelId: id, receivedAt: day,
   description: text(2000).min(1), evidenceRef: line(200).default(''), custom: customValues,
 });
 export type RequestInput = z.infer<typeof requestInput>;
@@ -132,7 +135,7 @@ export const PARAMETERS = {
 export type ParameterKey = keyof typeof PARAMETERS;
 export type Parameters = { [K in ParameterKey]: z.infer<(typeof PARAMETERS)[K]> };
 export const PARAMETER_KEYS = Object.keys(PARAMETERS) as ParameterKey[];
-export const DEFAULT_REPLY = `Prezado(a),
+export const DEFAULT_REPLY = `Prezado(a) {titular},
 
 Em atenção à sua solicitação {protocolo} ({natureza}), informamos que:
 

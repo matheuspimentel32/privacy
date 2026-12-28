@@ -55,7 +55,7 @@ export const FIELDS: Record<FieldModule, readonly FieldDef[]> = {
     f('residualRisk', 6, true, true), f('justification', 6, true, true),
   ],
   requests: [
-    f('holderReference', 0, true, true), f('link', 0, true, true, 'subjects'), f('nature', 0, true, true, 'requestNatures'),
+    f('holderName', 0, true, true), f('holderEmail', 0, true, true), f('link', 0, true, true, 'subjects'), f('nature', 0, true, true, 'requestNatures'),
     f('channel', 0, true, true, 'requestChannels'), f('receivedAt', 0, true, true), f('description', 0, true, true),
     f('evidenceRef', 0, false, true),
   ],
