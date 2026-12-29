@@ -15,16 +15,17 @@ import { back, useCanEdit } from './common.js';
 interface ListInfo { key: string; name: string | null; items: number; suggested: number }
 interface Item extends OptionItemInput { id: number; version: number; used: number }
 interface Suggestion { id: number; listKey: string; name: string; used: number }
-interface Process { id: number; name: string; version: number; departmentId: number; _count: { activities: number } }
+interface ProcessSuggestion { id: number; name: string; departmentId: number; departmentName: string; used: number }
+interface Process { id: number; name: string; status: 'OFFICIAL' | 'SUGGESTED'; version: number; departmentId: number; _count: { activities: number } }
 interface Department { id: number; name: string; version: number; processes: Process[] }
 const listName = (t: T, key: string, custom: string | null | undefined): string => { const k = `list.${key}`; return isMessageKey(k) ? t(k) : (custom ?? key); };
 type Tab = 'lists' | 'org' | 'suggestions';
 
 export function RecordsPage() {
-  const { t } = useI18n(), [sp, setSp] = useSearchParams(), tab = (['lists', 'org', 'suggestions'] as const).find((x) => x === sp.get('aba')) ?? 'lists', lists = useLoad<ListInfo[]>('/admin/lists'), waiting = (lists.data ?? []).reduce((n, l) => n + l.suggested, 0);
+  const { t } = useI18n(), [sp, setSp] = useSearchParams(), tab = (['lists', 'org', 'suggestions'] as const).find((x) => x === sp.get('aba')) ?? 'lists', lists = useLoad<ListInfo[]>('/admin/lists'), procs = useLoad<ProcessSuggestion[]>('/admin/suggestions/processes'), waiting = (lists.data ?? []).reduce((n, l) => n + l.suggested, 0) + (procs.data?.length ?? 0);
   return (
     <Page title={t('admin.records')} back={back(t('module.admin'))}><Tabs<Tab> value={tab} onChange={(v) => setSp({ aba: v })} tabs={[{ value: 'lists', label: t('records.lists') }, { value: 'org', label: t('records.org') }, { value: 'suggestions', label: t('records.suggestions', { n: waiting }) }]} />
-      {tab === 'lists' && <Lists load={lists} />}{tab === 'org' && <Org />}{tab === 'suggestions' && <Suggestions lists={lists.data ?? []} onChange={lists.reload} />}</Page>
+      {tab === 'lists' && <Lists load={lists} />}{tab === 'org' && <Org />}{tab === 'suggestions' && <><Loaded load={procs}>{(l) => (l.length ? <ProcessSuggestions rows={l} onChange={procs.reload} /> : null)}</Loaded><Suggestions lists={lists.data ?? []} onChange={lists.reload} quiet={!!procs.data?.length} /></>}</Page>
   );
 }
 function Lists({ load }: { load: ReturnType<typeof useLoad<ListInfo[]>> }) {
@@ -68,7 +69,22 @@ function ItemForm({ listKey, item, onDone }: { listKey: string; item: Item | nul
       <Check checked={d.active} onChange={(active) => put({ active })}>{t('records.activeText')}</Check><div className="flex justify-end"><Btn type="submit" kind="primary" disabled={busy || !d.name.trim()}>{t('ui.save')}</Btn></div></form>
   );
 }
-function Suggestions({ lists, onChange }: { lists: ListInfo[]; onChange(): void }) {
+/** Processos digitados ou importados por quem não administra: aprovar ou passar as atividades para um já existente. */
+function ProcessSuggestions({ rows: l, onChange }: { rows: ProcessSuggestion[]; onChange(): void }) {
+  const { t } = useI18n(), edit = useCanEdit(), [page, setPage] = useState(1), [open, setOpen] = useState<ProcessSuggestion | null>(null), { run, busy, error } = useAction(), last = Math.max(1, Math.ceil(l.length / 10)), at = Math.min(page, last);
+  const approve = (ids: number[]) => void run(() => api.post('/admin/suggestions/processes/approve', { ids }), t('records.approved')).then((ok) => { if (ok) onChange(); });
+  return (
+    <section className="flex flex-col gap-3"><h2>{t('records.processSuggestions')}</h2><p>{t('records.processSuggestionsText')}</p>{!open && <ErrorNote error={error} />}
+      <Table label={t('records.processSuggestions')}><thead><tr><th className="min-w-48">{t('inventory.process')}</th><th>{t('ui.department')}</th><th>{t('records.activities')}</th>{edit && <th>{t('ui.action')}</th>}</tr></thead>
+        <tbody>{l.slice((at - 1) * 10, at * 10).map((p) => <tr key={p.id}><td><b>{p.name}</b></td><td>{p.departmentName}</td><td>{p.used}</td>{edit && <td><Btn kind="link" aria-label={`${t('records.approveOne')}: ${p.name}`} disabled={busy} onClick={() => approve([p.id])}>{t('records.approveOne')}</Btn><Btn kind="link" aria-label={`${t('records.merge')}: ${p.name}`} onClick={() => setOpen(p)}>{t('records.merge')}</Btn></td>}</tr>)}</tbody></Table><Pager page={at} total={l.length} onPage={setPage} />
+      <Dialog title={open?.name ?? ''} open={!!open} onClose={() => setOpen(null)}>{open && <MergeProcess p={open} onDone={() => { setOpen(null); onChange(); }} />}</Dialog></section>
+  );
+}
+function MergeProcess({ p: s, onDone }: { p: ProcessSuggestion; onDone(): void }) {
+  const { t } = useI18n(), load = useLoad<Department[]>('/admin/org'), [to, setTo] = useState(''), { run, busy, error } = useAction();
+  return <Loaded load={load}>{(l) => <><p>{t('records.mergeProcessText')}</p><ErrorNote error={error} /><Field label={t('records.mergeIntoProcess')}>{(p) => <Select {...p} value={to} empty={t('ui.select')} onChange={setTo} options={(l.find((d) => d.id === s.departmentId)?.processes ?? []).filter((x) => x.status === 'OFFICIAL').map((x) => ({ value: String(x.id), label: x.name }))} />}</Field><div className="flex justify-end"><Btn kind="primary" disabled={busy || !to} onClick={() => void run(() => api.post(`/admin/suggestions/processes/${s.id}/merge`, { targetId: Number(to) }), t('records.merged')).then((ok) => { if (ok) onDone(); })}>{t('records.merge')}</Btn></div></>}</Loaded>;
+}
+function Suggestions({ lists, onChange, quiet }: { lists: ListInfo[]; onChange(): void; quiet: boolean }) {
   const { t } = useI18n(), edit = useCanEdit(), load = useLoad<Suggestion[]>('/admin/suggestions'), [sel, setSel] = useState<number[]>([]), [page, setPage] = useState(1), [open, setOpen] = useState<{ s: Suggestion; mode: 'merge' | 'basis' } | null>(null), { run, busy, error } = useAction();
   const after = () => { setSel([]); setOpen(null); load.reload(); onChange(); };
   return (
@@ -76,7 +92,7 @@ function Suggestions({ lists, onChange }: { lists: ListInfo[]; onChange(): void 
       {edit && <div><Btn kind="primary" disabled={busy || !sel.length} onClick={() => void run(() => api.post('/admin/suggestions/approve', { ids: sel }), t('records.approved')).then((ok) => { if (ok) after(); })}>{t('records.approve', { n: sel.length })}</Btn></div>}
       <Table label={t('records.suggestionsTitle')}><thead><tr>{edit && <th><input type="checkbox" className="size-5 accent-brand" aria-label={t('records.selectAll')} checked={usable.length > 0 && usable.every((s) => sel.includes(s.id))} onChange={(e) => setSel(e.target.checked ? [...new Set([...sel, ...usable.map((s) => s.id)])] : sel.filter((id) => !usable.some((s) => s.id === id)))} /></th>}<th className="min-w-48">{t('records.name')}</th><th>{t('records.list')}</th><th>{t('records.used')}</th>{edit && <th>{t('ui.action')}</th>}</tr></thead>
         <tbody>{rows.map((s) => <tr key={s.id}>{edit && <td><input type="checkbox" className="size-5 accent-brand" aria-label={s.name} disabled={s.listKey === 'legalBases'} checked={sel.includes(s.id)} onChange={(e) => setSel(e.target.checked ? [...sel, s.id] : sel.filter((x) => x !== s.id))} /></td>}<td><b>{s.name}</b></td><td>{listName(t, s.listKey, lists.find((x) => x.key === s.listKey)?.name)}</td><td>{s.used}</td>{edit && <td><Btn kind="link" onClick={() => setOpen({ s, mode: 'merge' })}>{t('records.merge')}</Btn>{s.listKey === 'legalBases' && <Btn kind="link" onClick={() => setOpen({ s, mode: 'basis' })}>{t('records.complete')}</Btn>}</td>}</tr>)}</tbody></Table><Pager page={page} total={l.length} onPage={setPage} />
-      <Dialog title={open?.s.name ?? ''} open={!!open} onClose={() => setOpen(null)}>{open?.mode === 'merge' && <Merge s={open.s} onDone={after} />}{open?.mode === 'basis' && <BasisForm s={open.s} onDone={after} />}</Dialog></> : <Empty>{t('records.noSuggestions')}</Empty>; }}</Loaded>
+      <Dialog title={open?.s.name ?? ''} open={!!open} onClose={() => setOpen(null)}>{open?.mode === 'merge' && <Merge s={open.s} onDone={after} />}{open?.mode === 'basis' && <BasisForm s={open.s} onDone={after} />}</Dialog></> : quiet ? null : <Empty>{t('records.noSuggestions')}</Empty>; }}</Loaded>
   );
 }
 /** Base legal sugerida: incluir com o mesmo nome transforma a sugestão em item oficial. */

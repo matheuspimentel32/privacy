@@ -2,6 +2,10 @@
 export const MODULES = ['dashboard', 'inventory', 'lookup', 'dpia', 'requests', 'admin', 'audit'] as const;
 export type ModuleKey = (typeof MODULES)[number];
 
+/** Módulos só de consulta: não existe o que editar neles, e o nível nunca passa de 1. */
+export const VIEW_ONLY_MODULES: readonly ModuleKey[] = ['dashboard', 'lookup', 'audit'];
+export const maxLevel = (m: ModuleKey): 1 | 2 => (VIEW_ONLY_MODULES.includes(m) ? 1 : 2);
+
 export const LEVELS = { none: 0, view: 1, edit: 2 } as const;
 export type LevelName = keyof typeof LEVELS;
 

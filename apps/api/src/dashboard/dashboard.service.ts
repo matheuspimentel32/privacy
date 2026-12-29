@@ -4,7 +4,7 @@ import { certInfo } from '../auth/saml.service.js';
 import { actor } from '../core/context.js';
 import { Db } from '../core/db.js';
 import { Params } from '../core/params.js';
-import { DpiaService } from '../dpia/dpia.service.js';
+import { DpiaService, substituteOff } from '../dpia/dpia.service.js';
 import { countItems, InventoryReader, needsReview } from '../inventory/reader.js';
 import { protocol, RequestsService } from '../requests/requests.service.js';
 
@@ -41,12 +41,14 @@ export class DashboardService {
       }
     }
     const ds = access.view.dpia, dpiaWhere = ds === 'all' ? {} : { departmentId: { in: ds } };
-    if (on.dpiaPending && access.caps.approveDpia && access.levels.dpia) for (const d of await c.dpia.findMany({ where: { ...dpiaWhere, current: true, status: 'PENDING', OR: [{ submittedBy: null }, { submittedBy: { not: userId } }] }, orderBy: { submittedAt: 'asc' }, take: 100 })) add('dpiaPending', d.id, d.version, `/dpias/${d.id}`, { name: d.activityName });
-    if (on.returned && access.levels.dpia === 2) for (const d of await c.dpia.findMany({ where: { ...(access.edit.dpia === 'all' ? {} : { departmentId: { in: access.edit.dpia } }), current: true, status: 'RETURNED' }, take: 100 })) add('returned', `d${d.id}`, d.version, `/dpias/${d.id}`, { name: d.activityName }, 'dpia');
+    if (on.dpiaPending && access.caps.approveDpia && access.levels.dpia && !substituteOff(await this.params.get('officer'), userId)) for (const d of await c.dpia.findMany({ where: { ...dpiaWhere, current: true, status: 'PENDING', OR: [{ submittedBy: null }, { submittedBy: { not: userId } }] }, orderBy: { submittedAt: 'asc' }, take: 100 })) add('dpiaPending', d.id, d.version, `/dpias/${d.id}`, { name: d.activityName });
+    // A devolução avisa quem fez o envio. Se essa pessoa saiu do sistema, avisa quem pode corrigir.
+    const active = new Set((on.returned ? await c.appUser.findMany({ where: { active: true, deletedAt: null }, select: { id: true } }) : []).map((u) => u.id)), mine = (author: number | null) => author === userId || author === null || !active.has(author);
+    if (on.returned && access.levels.dpia === 2) for (const d of (await c.dpia.findMany({ where: { ...(access.edit.dpia === 'all' ? {} : { departmentId: { in: access.edit.dpia } }), current: true, status: 'RETURNED', OR: [{ submittedBy: null }, { submittedBy: userId }, { submittedBy: { notIn: [...active] } }] }, take: 100 }))) add('returned', `d${d.id}`, d.version, `/dpias/${d.id}`, { name: d.activityName }, 'dpia');
     if (access.levels.inventory === 2) {
       const list = await this.reader.load(access.edit.inventory, { status: { in: ['RETURNED', 'REVIEWED'] } }), { reviewWarningDays } = await this.params.get('deadlines');
       for (const a of list) {
-        if (a.status === 'RETURNED') { if (on.returned) add('returned', `a${a.id}`, a.version, `/inventario/${a.id}`, { name: a.name }, 'activity'); }
+        if (a.status === 'RETURNED') { if (on.returned && mine(a.editedBy)) add('returned', `a${a.id}`, a.version, `/inventario/${a.id}`, { name: a.name }, 'activity'); }
         else if (on.reviewDue && a.expiresInDays !== null && a.expiresInDays <= reviewWarningDays) add('reviewDue', a.id, `${a.reviewedAt}${a.expiresInDays < 0 ? 'v' : ''}`, `/inventario/${a.id}`, { name: a.name, days: Math.abs(a.expiresInDays) }, a.expiresInDays < 0 ? 'late' : '');
       }
     }

@@ -128,6 +128,35 @@ export class CatalogService {
     });
   }
 
+  /** Processos criados no inventário por quem não administra. */
+  async processSuggestions() {
+    const rows = await this.db.client.process.findMany({ where: { status: 'SUGGESTED' }, orderBy: { id: 'asc' }, include: { department: { select: { name: true } }, _count: { select: { activities: true } } } });
+    return rows.map((p) => ({ id: p.id, name: p.name, departmentId: p.departmentId, departmentName: p.department.name, used: p._count.activities }));
+  }
+  async approveProcesses(ids: number[]): Promise<{ approved: number }> {
+    return this.db.tx(async (tx, log) => {
+      await tx.$queryRaw`SELECT id FROM process WHERE id = ANY(${ids}) ORDER BY id FOR UPDATE`;
+      const rows = await tx.process.findMany({ where: { id: { in: ids }, status: 'SUGGESTED' }, orderBy: { id: 'asc' } });
+      for (const p of rows) {
+        await tx.process.update({ where: { id: p.id }, data: { status: 'OFFICIAL', updatedBy: actor().userId, version: { increment: 1 } } });
+        log({ module: 'admin', action: 'process_approved', entityType: 'process', entityId: p.id, after: { name: p.name, departmentId: p.departmentId }, severity: 4 });
+      }
+      return { approved: rows.length };
+    });
+  }
+  /** Passa as atividades para um processo oficial do mesmo departamento e remove a sugestão. */
+  async mergeProcess(id: number, targetId: number): Promise<void> {
+    await this.db.tx(async (tx, log) => {
+      await tx.$queryRaw`SELECT id FROM process WHERE id IN (${id}, ${targetId}) ORDER BY id FOR UPDATE`;
+      const [from, to] = await Promise.all([tx.process.findUnique({ where: { id }, include: { activities: { select: { nameKey: true } } } }), tx.process.findUnique({ where: { id: targetId } })]);
+      if (from?.status !== 'SUGGESTED' || to?.status !== 'OFFICIAL' || from.departmentId !== to.departmentId) throw invalid([{ field: 'targetId', code: 'INVALID' }]);
+      if (await tx.activity.count({ where: { processId: targetId, nameKey: { in: from.activities.map((a) => a.nameKey) } } })) throw refuse('PROCESS_MERGE_REPEATED');
+      await tx.activity.updateMany({ where: { processId: id }, data: { processId: targetId } });
+      await tx.process.delete({ where: { id } });
+      log({ module: 'admin', action: 'process_merged', entityType: 'process', entityId: targetId, before: { name: from.name }, after: { name: to.name, activities: from.activities.length }, severity: 5 });
+    });
+  }
+
   /* ---------- Importação das listas ---------- */
   private async listPlan(raw: unknown, tx: Tx) {
     const { head, rows } = readCsv(raw, ['Lista', 'Nome']), existing = await tx.optionItem.findMany();
@@ -186,7 +215,7 @@ export class CatalogService {
 
   /* ---------- Departamentos e processos ---------- */
   async org() {
-    return this.db.client.department.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, version: true, processes: { orderBy: { name: 'asc' }, select: { id: true, name: true, version: true, departmentId: true, _count: { select: { activities: true } } } } } });
+    return this.db.client.department.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, version: true, processes: { orderBy: { name: 'asc' }, select: { id: true, name: true, status: true, version: true, departmentId: true, _count: { select: { activities: true } } } } } });
   }
   async addDepartment(name: string): Promise<{ id: number }> {
     return this.db.tx(async (tx, log) => {

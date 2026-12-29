@@ -15,6 +15,19 @@ const file = (...rows: Partial<Record<(typeof COLUMNS)[number], string>>[]) => t
 const full = { Papel: 'Controlador', Finalidade: 'Finalidade A', 'Dados pessoais': 'Dado A', Titulares: 'Titular A', 'Base legal': 'Base A', Essencial: 'Sim', Descrição: 'Texto' };
 
 describe('cadastro', () => {
+  it('a devolução da atividade avisa só quem a enviou', async () => {
+    const id = await create(a, A), v = (await cgdp.get(`/inventory/activities/${id}`)).body.version, told = async (c: Client) => (await c.get('/notifications')).body.some((n: { key: string }) => n.key.startsWith(`returned:a${id}:`));
+    expect((await cgdp.post(`/inventory/activities/${id}/review`, { action: 'return', note: 'Rever', version: v })).status).toBe(200);
+    expect(await Promise.all([a, cgdp, dpo, admin].map(told))).toEqual([true, false, false, false]);
+  });
+  it('a conferência do CSV mostra os processos novos, e o do colaborador vira sugestão', async () => {
+    const f = file({ ...full, Departamento: 'Departamento A', Processo: 'Processo com ero', Atividade: 'Importada 1' }, { ...full, Departamento: 'Departamento A', Processo: 'PROCESSO COM ERO', Atividade: 'Importada 2' });
+    const p = (await a.csv('/inventory/import/preview', f)).body; expect(p).toMatchObject({ created: 2, errors: [], processes: [{ department: 'Departamento A', name: 'PROCESSO COM ERO' }] });
+    expect(await h.c.process.count({ where: { name: 'PROCESSO COM ERO' } })).toBe(0);
+    expect((await a.csv(`/inventory/import/confirm?digest=${p.digest}`, f)).body.imported).toBe(2);
+    expect(await h.c.process.findFirst({ where: { name: 'PROCESSO COM ERO' } })).toMatchObject({ status: 'SUGGESTED' });
+    expect((await a.csv('/inventory/import/preview', f)).body.processes).toEqual([]);
+  });
   it('grava em maiúsculas, como pendente de revisão', async () => {
     const id = await create(cgdp, A, { name: 'folha de pagamento' }), d = (await cgdp.get(`/inventory/activities/${id}`)).body;
     expect(d).toMatchObject({ name: 'FOLHA DE PAGAMENTO', status: 'PENDING' });

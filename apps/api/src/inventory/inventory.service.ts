@@ -83,8 +83,10 @@ export class InventoryService {
     const name = upper(d.process.name), nameKey = fold(name);
     const found = await tx.process.findUnique({ where: { departmentId_nameKey: { departmentId: d.departmentId, nameKey } } });
     if (found) return found.id;
-    const p = await tx.process.create({ data: { departmentId: d.departmentId, name, nameKey, updatedBy: actor().userId } });
-    log({ module: 'inventory', action: 'process_created', entityType: 'process', entityId: p.id, after: { name, departmentId: d.departmentId } });
+    // Vale na hora para o registro. Se quem criou não administra, fica como sugestão até o administrador aprovar ou mesclar.
+    const status = actor().access.levels.admin === 2 ? 'OFFICIAL' : 'SUGGESTED';
+    const p = await tx.process.create({ data: { departmentId: d.departmentId, name, nameKey, status, updatedBy: actor().userId } });
+    log({ module: 'inventory', action: 'process_created', entityType: 'process', entityId: p.id, after: { name, departmentId: d.departmentId, status } });
     return p.id;
   }
   async update(id: number, d: ActivityInput): Promise<{ id: number }> {

@@ -183,6 +183,9 @@ export class AdminController {
   @Get('suggestions') @CanView('admin') suggestions() { return this.catalog.suggestions(); }
   @Post('suggestions/approve') @HttpCode(200) @CanEdit('admin') approve(@Body(zod(bulkIds)) d: { ids: number[] }) { return this.catalog.approve(d.ids); }
   @Post('suggestions/:id/merge') @HttpCode(204) @CanEdit('admin') merge(@Id() id: number, @Body(zod(mergeInput)) d: { targetId: number }) { return this.catalog.merge(id, d.targetId); }
+  @Get('suggestions/processes') @CanView('admin') processSuggestions() { return this.catalog.processSuggestions(); }
+  @Post('suggestions/processes/approve') @HttpCode(200) @CanEdit('admin') approveProcesses(@Body(zod(bulkIds)) d: { ids: number[] }) { return this.catalog.approveProcesses(d.ids); }
+  @Post('suggestions/processes/:id/merge') @HttpCode(204) @CanEdit('admin') mergeProcess(@Id() id: number, @Body(zod(mergeInput)) d: { targetId: number }) { return this.catalog.mergeProcess(id, d.targetId); }
   /* Departamentos e processos */
   @Get('org') @CanView('admin') org() { return this.catalog.org(); }
   @Get('org/template') @CanEdit('admin') orgTemplate(@Res() res: Response) { template(res, 'CSD_Privacy_modelo_departamentos.csv', ORG_COLUMNS); }

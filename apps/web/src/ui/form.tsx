@@ -68,7 +68,7 @@ export const toInput = (c: Chosen[]): ({ id: number } | { text: string })[] => c
 const same = (a: Chosen, b: Chosen): boolean => ('id' in a && 'id' in b ? a.id === b.id : fold(a.name) === fold(b.name));
 
 /** Menu com digitação: abre ao clicar, filtra, Enter adiciona, "×" remove, setas navegam e Esc fecha. */
-export function Combo({ value, onChange, options, single, allowNew, describe, id, label, ...aria }: { value: Chosen[]; onChange(v: Chosen[]): void; options: Option[]; single?: boolean; allowNew?: boolean; describe?: (o: Option) => string; label: string; id?: string; required?: boolean | undefined; 'aria-invalid'?: boolean; 'aria-describedby'?: string | undefined }) {
+export function Combo({ value, onChange, options, single, allowNew, describe, id, label, emptyText, ...aria }: { value: Chosen[]; onChange(v: Chosen[]): void; options: Option[]; single?: boolean; allowNew?: boolean; describe?: (o: Option) => string; emptyText?: string | undefined; label: string; id?: string; required?: boolean | undefined; 'aria-invalid'?: boolean; 'aria-describedby'?: string | undefined }) {
   const { t } = useI18n(), auto = useId(), listId = `${auto}-l`, box = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState(''), [open, setOpen] = useState(false), [at, setAt] = useState(0);
   const k = fold(q), free = options.filter((o) => !value.some((v) => 'id' in v && v.id === o.id) && (!k || fold(o.name).includes(k)));
@@ -108,7 +108,7 @@ export function Combo({ value, onChange, options, single, allowNew, describe, id
             {'text' in r ? t('ui.addNew', { name: r.text }) : <>{r.name}{(describe?.(r) ?? r.description) && <span className="block text-sm text-muted">{describe?.(r) ?? r.description}</span>}</>}
           </li>
         ))}
-        {!rows.length && <li role="option" aria-selected={false} aria-disabled className="px-3 py-2 text-sm text-muted">{options.length ? t('ui.noOption') : t('ui.emptyList')}</li>}
+        {!rows.length && <li role="option" aria-selected={false} aria-disabled className="px-3 py-2 text-sm text-muted">{options.length ? t('ui.noOption') : (emptyText ?? t('ui.emptyList'))}</li>}
       </ul>
     </div>
   );

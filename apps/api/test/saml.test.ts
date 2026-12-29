@@ -144,6 +144,7 @@ describe('reautenticação', () => {
     return { text: r.text, at: (await h.c.session.findFirst({ where: { userId: c.userId }, orderBy: { createdAt: 'desc' } }))?.reauthAt ?? null };
   };
   it('confirma a mesma pessoa', async () => { const r = await go(); expect(r.text).toContain('url=/dpias/1'); expect(r.at).not.toBeNull(); });
-  it('recusa outra pessoa', async () => { const r = await go({}, person('cgdp')); expect(r.text).toContain('erro=REAUTH_FAILED'); expect(r.at).toBeNull(); });
+  it('recusa outra pessoa', async () => { const r = await go({}, person('cgdp')); expect(r.text).toContain('url=/dpias/1?erro=REAUTH_FAILED'); expect(r.at).toBeNull(); });
+  it('o aviso de recusa some do endereço na tentativa seguinte', async () => { const c = await h.login('encarregado'), s = await h.start(`/api/auth/reauth?returnTo=${encodeURIComponent('/dpias/1?aba=x&erro=REAUTH_FAILED')}`, c.cookie); expect((await h.acs(h.respond(s.id, dpo), s.browser)).text).toContain('url=/dpias/1?aba=x"'); });
   it('recusa autenticação antiga', async () => { const r = await go({ authnInstant: new Date(Date.now() - 6 * 60_000) }); expect(r.text).toContain('erro=REAUTH_FAILED'); expect(r.at).toBeNull(); });
 });

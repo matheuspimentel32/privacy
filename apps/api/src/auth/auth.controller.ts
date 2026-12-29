@@ -18,6 +18,8 @@ export function safeReturn(v: unknown, base: string): string {
   if (typeof v !== 'string' || v.length > 500 || !/^\/(?![/\\])[\x21-\x7e]*$/.test(v) || v.includes('\\')) return '/';
   try { const u = new URL(v, base); return u.origin === new URL(base).origin && !u.pathname.startsWith('/api/') ? u.pathname + u.search : '/'; } catch { return '/'; }
 }
+/** Marca, ou desmarca, no endereço de origem que a identidade não foi confirmada. */
+const withError = (path: string, code: string | null): string => { const u = new URL(path, 'http://x'); u.searchParams.delete('erro'); if (code) u.searchParams.set('erro', code); return u.pathname + u.search; };
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 @Controller('auth')
@@ -44,7 +46,7 @@ export class AuthController {
   }
   @Get('reauth') @AnySession()
   async reauth(@Query('returnTo') returnTo: string, @Res() res: Response): Promise<void> {
-    const { session } = actor(), config = await this.saml.active(), back = safeReturn(returnTo, this.env.APP_BASE_URL);
+    const { session } = actor(), config = await this.saml.active(), back = withError(safeReturn(returnTo, this.env.APP_BASE_URL), null);
     if (session.kind === 'root' || !config) { res.redirect(back); return; }
     const s = await this.saml.start(config, 'REAUTH', back, session.id);
     samlCookie(res, s.browser); res.redirect(s.url);
@@ -60,9 +62,9 @@ export class AuthController {
       // Página intermediária: a navegação seguinte parte do próprio site e leva o cookie Strict.
       res.type('html').send(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${esc(path)}"><title>CSD Privacy</title></head><body><p><a href="${esc(path)}">Continuar</a></p></body></html>`);
     };
-    const refuse = async (action: string, reason: string, code: string, userId: number | null = null): Promise<void> => {
+    const refuse = async (action: string, reason: string, code: string, userId: number | null = null, to = '/entrar'): Promise<void> => {
       await this.db.log({ module: 'auth', action, result: 'denied', reason, severity: 6, actorUserId: userId, authMethod: 'saml' });
-      back(`/entrar?erro=${code}`);
+      back(withError(to, code));
     };
     let r: Awaited<ReturnType<SamlService['finish']>>;
     try { r = await this.saml.finish(typeof body?.SAMLResponse === 'string' ? body.SAMLResponse : '', readCookie(req.headers.cookie, SAML_COOKIE)); } catch (e) {
@@ -82,7 +84,7 @@ export class AuthController {
     if (request.purpose === 'REAUTH') {
       const s = request.sessionId ? await this.db.client.session.findUnique({ where: { id: request.sessionId } }) : null;
       const window = (await this.params.get('security')).reauthMinutes * 60_000;
-      if (!s || !existing || s.userId !== existing.id || who.authnInstant.getTime() < request.createdAt.getTime() - 120_000 || Date.now() - who.authnInstant.getTime() > window) return refuse('reauth', 'person_or_instant', 'REAUTH_FAILED', existing?.id ?? null);
+      if (!s || !existing || s.userId !== existing.id || who.authnInstant.getTime() < request.createdAt.getTime() - 120_000 || Date.now() - who.authnInstant.getTime() > window) return refuse('reauth', 'person_or_instant', 'REAUTH_FAILED', existing?.id ?? null, s ? request.returnTo : '/entrar');
       await this.db.tx(async (tx, log) => {
         await tx.session.update({ where: { id: s.id }, data: { reauthAt: new Date() } });
         log({ module: 'auth', action: 'reauth', actorUserId: existing.id, actorType: 'user', authMethod: 'saml', sessionRef: s.id, severity: 5 });

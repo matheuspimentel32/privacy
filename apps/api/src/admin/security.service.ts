@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type groupInput, MODULES, type ModuleKey, type ParameterKey, PARAMETERS, type RoleInput, type SsoInput } from '@csd/shared';
+import { type groupInput, maxLevel, MODULES, type ModuleKey, type ParameterKey, PARAMETERS, type RoleInput, type SsoInput } from '@csd/shared';
 import type { z } from 'zod';
 import { certInfo, CLAIMS, normalizeCert, parseXml, SamlService } from '../auth/saml.service.js';
 import { SessionService } from '../auth/session.service.js';
@@ -38,14 +38,14 @@ export class SecurityService {
     const rows = await this.db.client.role.findMany({ include: { permissions: true, _count: { select: { groups: true } } }, orderBy: { id: 'asc' } }), mine = actor().access.roleIds;
     return rows.map((r) => ({
       id: r.id, key: r.key, name: r.name, departmentScoped: r.departmentScoped, version: r.version, groups: r._count.groups, own: mine.includes(r.id),
-      levels: Object.fromEntries(MODULES.map((m) => [m, r.permissions.find((p) => p.module === m)?.level ?? 0])) as Record<ModuleKey, number>, capabilities: { reviewInventory: r.reviewInventory, approveDpia: r.approveDpia, export: r.export },
+      levels: Object.fromEntries(MODULES.map((m) => [m, Math.min(maxLevel(m), r.permissions.find((p) => p.module === m)?.level ?? 0)])) as Record<ModuleKey, number>, capabilities: { reviewInventory: r.reviewInventory, approveDpia: r.approveDpia, export: r.export },
     }));
   }
-  /** Travas que a tela não desliga: administrador não revisa nem aprova; a trilha é só consulta. */
+  /** Travas que a tela não desliga: administrador não revisa nem aprova; painel, consulta e trilha são só leitura. */
   private checkRole(d: RoleInput): void {
     if (d.levels.admin === 2 && (d.capabilities.reviewInventory || d.capabilities.approveDpia)) throw refuse('ADMIN_CANNOT_DECIDE');
     if (d.levels.admin === 2 && d.departmentScoped) throw refuse('ADMIN_CANNOT_BE_SCOPED');
-    if (d.levels.audit === 2) throw invalid([{ field: 'levels.audit', code: 'INVALID' }]);
+    for (const m of MODULES) if (d.levels[m] > maxLevel(m)) throw invalid([{ field: `levels.${m}`, code: 'INVALID' }]);
     if (d.capabilities.reviewInventory && !d.levels.inventory) throw invalid([{ field: 'capabilities.reviewInventory', code: 'INVALID' }]);
     if (d.capabilities.approveDpia && !d.levels.dpia) throw invalid([{ field: 'capabilities.approveDpia', code: 'INVALID' }]);
   }

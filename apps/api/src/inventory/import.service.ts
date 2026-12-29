@@ -13,7 +13,7 @@ import { InventoryReader, type ActivityRecord } from './reader.js';
 export const MAX_BYTES = 2 * 1024 * 1024, MAX_ROWS = 2000;
 export interface RowError { line: number; code: string; field?: string }
 interface Plan { line: number; current: ActivityRecord | null; processId: number | null; input: ActivityInput }
-export interface Preview { digest: string; created: number; updated: number; unchanged: number; errors: RowError[]; suggestions: { list: string; name: string }[] }
+export interface Preview { digest: string; created: number; updated: number; unchanged: number; errors: RowError[]; suggestions: { list: string; name: string }[]; processes?: { department: string; name: string }[] }
 
 export function readCsv(raw: unknown, required: string[]): { head: string[]; rows: string[][] } {
   if (!Buffer.isBuffer(raw) || !raw.length) throw refuse('CSV_EMPTY');
@@ -41,7 +41,7 @@ export class ImportService {
     const byList = new Map<string, Map<string, { id: number; name: string; status: string }>>();
     for (const i of items) byList.set(i.listKey, (byList.get(i.listKey) ?? new Map()).set(i.nameKey, i));
     const byId = new Map(existing.map((a) => [a.id, a])), byName = new Map(existing.map((a) => [`${a.processId}|${fold(a.name)}`, a]));
-    const seen = new Set<string>(), errors: RowError[] = [], plans: Plan[] = [], sug = new Map<string, { list: string; name: string }>();
+    const seen = new Set<string>(), errors: RowError[] = [], plans: Plan[] = [], sug = new Map<string, { list: string; name: string }>(), newProcs = new Map<string, { department: string; name: string }>();
     let unchanged = 0;
 
     rows.forEach((row, n) => {
@@ -106,12 +106,13 @@ export class ImportService {
       if (miss) return bad(miss.code === 'REQUIRED' ? 'REQUIRED' : 'INVALID', miss.field.startsWith('custom:') ? (activeCustom.find((c) => `custom:${c.id}` === miss.field)?.name ?? miss.field) : `field.inventory.${miss.field}`);
       if (current && this.same(current, input, this.currentCustom(custom.get(current.id), activeCustom))) { unchanged++; return; }
       news.forEach((s) => sug.set(`${s.list}|${fold(s.name)}`, s));
+      if (!proc) newProcs.set(`${dep.id}|${fold(pn)}`, { department: dep.name, name: pn });
       plans.push({ line, current: current ?? null, processId: proc?.id ?? null, input });
     });
     const created = plans.filter((p) => !p.current).length;
     // Resumo do que foi conferido. Se o inventário mudar antes da confirmação, o resumo muda e a gravação é recusada.
     const digest = sha256(canonical({ file: sha256(raw as Buffer), plans: plans.map((p) => [p.line, p.current?.id ?? null, p.current?.version ?? null]), errors: errors.map((e) => [e.line, e.code]) }));
-    return { plans, preview: { digest, created, updated: plans.length - created, unchanged, errors, suggestions: [...sug.values()] } };
+    return { plans, preview: { digest, created, updated: plans.length - created, unchanged, errors, suggestions: [...sug.values()], processes: [...newProcs.values()] } };
   }
   private currentCustom(v: { fieldId: number; text: string | null; item: { id: number } | null }[] | undefined, fields: { id: number; type: string }[]): CustomValues {
     return Object.fromEntries(fields.flatMap((f) => { const x = (v ?? []).filter((y) => y.fieldId === f.id); return x.length ? [[String(f.id), f.type === 'TEXT' ? (x[0]!.text ?? '') : x.flatMap((y) => (y.item ? [{ id: y.item.id }] : []))]] : []; }));

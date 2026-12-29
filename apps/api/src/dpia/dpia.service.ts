@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  addDays, daysBetween, DEFAULT_MATRIX, DPIA_OPTION_FIELDS, DPIA_SINGLE_FIELDS, type DpiaInput, dpiaMissing, type DpiaOptionField, type dpiaQuery, fold, fromDay, isPosition, levelOf, listOfField, type Position,
+  addDays, daysBetween, DEFAULT_MATRIX, DPIA_OPTION_FIELDS, DPIA_SINGLE_FIELDS, type DpiaInput, dpiaMissing, type DpiaOptionField, type dpiaQuery, fold, fromDay, isPosition, levelOf, listOfField, type Parameters, type Position,
   residualAllowed, type RiskMatrix, today, toDay,
 } from '@csd/shared';
 import type { z } from 'zod';
@@ -21,6 +21,12 @@ export async function currentMatrix(tx: Tx): Promise<{ id: number | null; matrix
 }
 const approval = (d: Row) => (d.status === 'APPROVED' ? d.decisions.findLast((x) => x.decision === 'APPROVED' || x.decision === 'ADJUSTED') : undefined);
 
+/** O substituto só decide na ausência registrada do Encarregado. */
+export const substituteOff = (o: Parameters['officer'], userId: number | null): boolean => {
+  const now = today();
+  return o.substituteUserId !== null && o.substituteUserId === userId && !(o.absenceStart && o.absenceStart <= now && (!o.absenceEnd || o.absenceEnd >= now));
+};
+
 @Injectable()
 export class DpiaService {
   constructor(@Inject(Db) private readonly db: Db, @Inject(OptionsService) private readonly options: OptionsService, @Inject(Params) private readonly params: Params) {}
@@ -35,7 +41,7 @@ export class DpiaService {
     return { inherent: { ...inherent, ...badge(a?.inherentLevel ?? levelOf(matrix, inherent)) }, residual: { ...residual, ...badge(a?.residualLevel ?? levelOf(matrix, residual)) }, matrix };
   }
   private async summaries(where: Prisma.DpiaWhereInput) {
-    const tx = this.db.client, { matrix } = await currentMatrix(tx), p = await this.params.get('deadlines'), now = today(), { access, userId } = actor();
+    const tx = this.db.client, { matrix } = await currentMatrix(tx), p = await this.params.get('deadlines'), now = today(), { access, userId } = actor(), off = substituteOff(await this.params.get('officer'), userId);
     const rows = await tx.dpia.findMany({ where: { AND: [this.where(), { current: true }, where] }, include });
     const last = new Map((await tx.dpia.groupBy({ by: ['seriesId'], where: { seriesId: { in: rows.map((r) => r.seriesId) }, approvedAt: { not: null } }, _max: { approvedAt: true } })).map((x) => [x.seriesId, x._max.approvedAt]));
     return rows.map((d) => {
@@ -44,7 +50,7 @@ export class DpiaService {
         id: d.id, processName: d.processName, activityName: d.activityName, sensitive: d.options.some((o) => o.field === 'sensitiveData'), startDate: toDay(d.startDate),
         inherent: { level: v.inherent.level, name: v.inherent.name, color: v.inherent.color }, residual: { level: v.residual.level, name: v.residual.name, color: v.residual.color },
         status: d.status, revision: d.revision, assessedAt, expired: !!assessedAt && daysBetween(now, addDays(assessedAt, p.dpiaValidityDays)) < 0,
-        can: { edit: d.status !== 'PENDING' && inScope(access.edit.dpia, d.departmentId), decide: d.status === 'PENDING' && access.caps.approveDpia && d.submittedBy !== userId },
+        can: { edit: d.status !== 'PENDING' && inScope(access.edit.dpia, d.departmentId), decide: d.status === 'PENDING' && access.caps.approveDpia && d.submittedBy !== userId && !off },
       };
     });
   }
@@ -82,7 +88,7 @@ export class DpiaService {
     const series = await tx.dpia.findMany({ where: { AND: [{ seriesId: d.seriesId }, this.where()] }, orderBy: { revision: 'asc' }, include: { decisions: { orderBy: { id: 'asc' }, include: { matrix: true } } } });
     const names = await people(tx, series.flatMap((s) => s.decisions.map((x) => x.actorId))), custom = await this.options.customOf('dpia', [id]);
     const levelName = (x: (typeof series)[number]['decisions'][number], n: number | null) => (n ? (((x.matrix?.matrix as unknown as RiskMatrix | undefined) ?? matrix).levels[n - 1]?.name ?? null) : null);
-    const waiting = d.status === 'PENDING' && access.caps.approveDpia;
+    const waiting = d.status === 'PENDING' && access.caps.approveDpia, off = waiting && substituteOff(await this.params.get('officer'), userId);
     return {
       id: d.id, version: d.version, revision: d.revision, current: d.current, status: d.status, processName: d.processName, activityName: d.activityName, startDate: toDay(d.startDate), role: d.role,
       internationalTransfer: d.internationalTransfer, allDataNecessary: d.allDataNecessary, justification: d.justification, inherent: v.inherent, residual: v.residual, matrix: v.matrix,
@@ -90,7 +96,7 @@ export class DpiaService {
       custom: custom.get(id) ?? [],
       history: series.flatMap((s) => s.decisions.map((x) => ({ revision: s.revision, kind: x.decision, opinion: x.opinion, bySubstitute: x.bySubstitute, level: levelName(x, x.residualLevel), previous: levelName(x, x.previousLevel), at: x.createdAt, by: x.actorId ? (names.get(x.actorId) ?? null) : null }))),
       revisions: series.map((s) => ({ id: s.id, revision: s.revision, status: s.status })),
-      can: { edit: d.current && d.status !== 'PENDING' && inScope(access.edit.dpia, d.departmentId), decide: waiting && d.submittedBy !== userId, selfSubmitted: waiting && d.submittedBy === userId },
+      can: { edit: d.current && d.status !== 'PENDING' && inScope(access.edit.dpia, d.departmentId), decide: waiting && !off && d.submittedBy !== userId, selfSubmitted: waiting && d.submittedBy === userId, substituteOff: off && d.submittedBy !== userId },
     };
   }
 
@@ -165,9 +171,8 @@ export class DpiaService {
     };
     if (cur.status !== 'PENDING' || !cur.current) throw new AppError('CONFLICT', 409);
     if (cur.submittedBy === userId) return deny('self_approval', 'SELF_APPROVAL');
-    const now = today(), bySubstitute = officer.substituteUserId !== null && officer.substituteUserId === userId;
-    // O substituto só decide na ausência registrada do Encarregado.
-    if (bySubstitute && !(officer.absenceStart && officer.absenceStart <= now && (!officer.absenceEnd || officer.absenceEnd >= now))) return deny('officer_present', 'SUBSTITUTE_NOT_ACTIVE');
+    const bySubstitute = officer.substituteUserId !== null && officer.substituteUserId === userId;
+    if (substituteOff(officer, userId)) return deny('officer_present', 'SUBSTITUTE_NOT_ACTIVE');
     const inherent = { p: cur.inherentP, i: cur.inherentI }, proposed = { p: cur.residualP, i: cur.residualI }, pos = d.position ?? proposed;
     const approve = d.action === 'approve', adjusted = approve && (pos.p !== proposed.p || pos.i !== proposed.i);
     if (approve && (!isPosition(pos) || !residualAllowed(inherent, cur.options.filter((o) => o.field === 'controls').length, pos))) throw invalid([{ field: 'residualRisk', code: 'INVALID' }]);

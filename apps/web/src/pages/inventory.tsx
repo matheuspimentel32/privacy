@@ -48,10 +48,10 @@ function Activities({ name, rows, day }: { name: string; rows: Row[]; day(d: str
   );
 }
 
-export interface Preview { digest: string; created: number; updated: number; unchanged: number; errors: { line: number; code: string; field?: string }[]; suggestions: { list: string; name: string }[] }
+export interface Preview { digest: string; created: number; updated: number; unchanged: number; errors: { line: number; code: string; field?: string }[]; suggestions: { list: string; name: string }[]; processes?: { department: string; name: string }[] }
 /** Importação em duas etapas: a prévia não grava nada. Serve para inventário, listas e departamentos. */
 export function CsvImport({ base, template, onDone }: { base: string; template: string; onDone(): void }) {
-  const { t } = useI18n(), [file, setFile] = useState<File | null>(null), [p, setP] = useState<Preview | null>(null), [page, setPage] = useState(1), { run, busy, error } = useAction(), { toast } = useFeedback(), n = p ? p.created + p.updated : 0;
+  const { t } = useI18n(), manager = useMe().levels.admin === 2, [file, setFile] = useState<File | null>(null), [p, setP] = useState<Preview | null>(null), [page, setPage] = useState(1), { run, busy, error } = useAction(), { toast } = useFeedback(), n = p ? p.created + p.updated : 0;
   const check = (f: File) => run(async () => { setFile(f); setP(null); setPage(1); setP(await api.file<Preview>(`${base}/preview`, f, 'text/csv')); });
   const confirm = async () => { const ok = await run(async () => { const r = await api.file<{ imported?: number }>(`${base}/confirm?digest=${p!.digest}`, file!, 'text/csv'); toast(t('import.done', { n: r.imported ?? n })); }); if (ok) onDone(); };
   return (
@@ -63,6 +63,7 @@ export function CsvImport({ base, template, onDone }: { base: string; template: 
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">{([['import.created', p.created], ['import.updated', p.updated], ['import.unchanged', p.unchanged], ['import.errors', p.errors.length]] as const).map(([k, v]) => <div key={k} className="rounded-md bg-canvas p-3"><dt className="text-sm">{t(k)}</dt><dd className={`text-2xl font-bold ${k === 'import.errors' && v ? 'text-red' : ''}`}>{v}</dd></div>)}</dl>
         {p.errors.length > 0 && <><Note tone="warn">{t('import.skipped')}</Note><Table label={t('import.errors')}><thead><tr><th>{t('import.line')}</th><th>{t('import.column')}</th><th className="min-w-56">{t('import.problem')}</th></tr></thead><tbody>{p.errors.slice((page - 1) * 10, page * 10).map((e, i) => <tr key={i}><td>{e.line}</td><td>{e.field ?? '—'}</td><td>{issueText(t, e.code)}</td></tr>)}</tbody></Table><Pager page={page} total={p.errors.length} onPage={setPage} /></>}
         {p.suggestions.length > 0 && <Note>{t('import.suggestions', { n: p.suggestions.length })} {p.suggestions.slice(0, 10).map((s) => s.name).join('; ')}{p.suggestions.length > 10 && ` (+${p.suggestions.length - 10})`}</Note>}
+        {!!p.processes?.length && <Note tone="warn">{t('import.processes', { n: p.processes.length })} {p.processes.slice(0, 10).map((x) => `${x.name} (${x.department})`).join('; ')}{p.processes.length > 10 && ` (+${p.processes.length - 10})`}. {t(manager ? 'import.processesAdmin' : 'import.processesOthers')}</Note>}
         <div className="flex flex-wrap items-center gap-3"><Btn kind="primary" disabled={busy || !n} onClick={() => void confirm()}>{t('import.confirm', { n })}</Btn>{!n && <span className="text-sm text-muted">{t('import.nothing')}</span>}</div></section>}
     </div>
   );

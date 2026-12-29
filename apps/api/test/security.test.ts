@@ -18,7 +18,7 @@ const call = (r: Route, c?: Client, csrf = true) => { const t = request(h.http)[
 const label = (r: Route) => `${r.method.toUpperCase()} ${r.path}`;
 /** Seção 6, escrita à parte do código: módulo, nível e permissão adicional por perfil. */
 const LEVEL: Record<string, Partial<Record<(typeof MODULES)[number], number>>> = {
-  admin: { dashboard: 2, inventory: 2, lookup: 2, dpia: 2, requests: 2, admin: 2, audit: 1 }, encarregado: { dashboard: 2, inventory: 2, lookup: 2, dpia: 2, requests: 2, admin: 0, audit: 1 }, cgdp: { dashboard: 2, inventory: 2, lookup: 2, dpia: 2, requests: 1 },
+  admin: { dashboard: 1, inventory: 2, lookup: 1, dpia: 2, requests: 2, admin: 2, audit: 1 }, encarregado: { dashboard: 1, inventory: 2, lookup: 1, dpia: 2, requests: 2, admin: 0, audit: 1 }, cgdp: { dashboard: 1, inventory: 2, lookup: 1, dpia: 2, requests: 1 },
   'colaborador-a': { inventory: 2, lookup: 1, dpia: 2 }, auditoria: { dashboard: 1, inventory: 1, lookup: 1, dpia: 1, requests: 1, audit: 1 },
 };
 const CAPS: Record<string, string[]> = { admin: ['export'], encarregado: ['export', 'reviewInventory', 'approveDpia'], cgdp: ['export', 'reviewInventory'], 'colaborador-a': [], auditoria: ['export'] };

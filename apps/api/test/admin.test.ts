@@ -53,6 +53,31 @@ describe('listas', () => {
 });
 
 describe('departamentos e processos', () => {
+  it('painel, consulta e trilha não aceitam nível de edição, e a tela mostra o nível que vale', async () => {
+    const adm = await h.login('admin', { reauth: true }), roles = (await adm.get('/admin/roles')).body as { key: string; levels: Record<string, number>; name: string; departmentScoped: boolean; capabilities: Record<string, boolean>; id: number; version: number }[];
+    for (const r of roles) for (const m of ['dashboard', 'lookup', 'audit']) expect(r.levels[m], `${r.name} ${m}`).toBeLessThanOrEqual(1);
+    const r = roles.find((x) => x.key === 'cgdp')!, body = { name: r.name, departmentScoped: r.departmentScoped, levels: r.levels, capabilities: r.capabilities, version: r.version };
+    expect(r.levels).toMatchObject({ dashboard: 1, lookup: 1, inventory: 2 });
+    for (const m of ['dashboard', 'lookup', 'audit']) expect((await adm.put(`/admin/roles/${r.id}`, { ...body, levels: { ...r.levels, [m]: 2 } })).status, m).toBe(422);
+    expect((await adm.put(`/admin/roles/${r.id}`, body)).status).toBeLessThan(300);
+    expect((await h.c.rolePermission.findMany({ where: { roleId: r.id, module: { in: ['dashboard', 'lookup'] } } })).map((p) => p.level)).toEqual([1, 1]);
+  });
+  it('processo criado por quem não administra fica como sugestão até aprovar ou mesclar', async () => {
+    const A = await dep(h, 'A'), B = await dep(h, 'B'), mk = async (c: Client, name: string, process: string, d = A) => (await c.post('/inventory/activities', k.activity(d, { name, process: { name: process } }))).body.id as number;
+    const list = async () => (await admin.get('/admin/suggestions/processes')).body as { id: number; name: string; used: number }[], find = async (n: string) => (await list()).find((x) => x.name === n);
+    await mk(admin, 'Do administrador', 'Processo oficial'); expect(await find('PROCESSO OFICIAL')).toBeUndefined();
+    const act = await mk(cgdp, 'Digitada', 'Proceso oficial'), s = (await find('PROCESO OFICIAL'))!; expect(s.used).toBe(1);
+    const target = await h.c.process.findFirstOrThrow({ where: { name: 'PROCESSO OFICIAL' } });
+    await mk(cgdp, 'De outro', 'Outro novo', B); const other = (await find('OUTRO NOVO'))!;
+    expect((await admin.post(`/admin/suggestions/processes/${other.id}/merge`, { targetId: target.id })).status).toBe(422);
+    expect((await admin.post(`/admin/suggestions/processes/${target.id}/merge`, { targetId: target.id })).status).toBe(422);
+    const twin = await mk(cgdp, 'Do administrador', 'Proceso oficial'); expect((await admin.post(`/admin/suggestions/processes/${s.id}/merge`, { targetId: target.id })).body.code).toBe('PROCESS_MERGE_REPEATED');
+    await h.c.activity.delete({ where: { id: twin } });
+    expect((await admin.post(`/admin/suggestions/processes/${s.id}/merge`, { targetId: target.id })).status).toBe(204);
+    expect((await h.c.activity.findUniqueOrThrow({ where: { id: act } })).processId).toBe(target.id); expect(await h.c.process.count({ where: { id: s.id } })).toBe(0);
+    expect((await admin.post('/admin/suggestions/processes/approve', { ids: [other.id] })).body.approved).toBe(1); expect(await find('OUTRO NOVO')).toBeUndefined();
+    expect(await h.c.auditEvent.count({ where: { action: { in: ['process_approved', 'process_merged'] } } })).toBe(2);
+  });
   it('não exclui departamento com processos nem processo com atividades', async () => {
     const d = (await admin.get('/admin/org')).body.find((x: { name: string }) => x.name === 'Departamento A');
     expect((await admin.del(`/admin/departments/${d.id}`)).body.code).toBe('DEPARTMENT_HAS_PROCESSES'); expect((await admin.del(`/admin/processes/${d.processes[0].id}`)).body.code).toBe('PROCESS_HAS_ACTIVITIES');

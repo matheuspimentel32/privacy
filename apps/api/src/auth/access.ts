@@ -1,4 +1,4 @@
-import { CAPABILITIES, MODULES, type Capability, type ModuleKey } from '@csd/shared';
+import { CAPABILITIES, maxLevel, MODULES, type Capability, type ModuleKey } from '@csd/shared';
 export type Scope = 'all' | number[];
 export interface Access {
   roleIds: number[]; roleNames: string[]; departmentIds: number[];
@@ -25,7 +25,7 @@ export function computeAccess(roles: RoleData[], departmentIds: number[]): Acces
   a.roleIds = roles.map((r) => r.id); a.roleNames = roles.map((r) => r.name); a.departmentIds = [...new Set(departmentIds)];
   for (const r of roles) {
     for (const p of r.permissions) {
-      const m = p.module as ModuleKey, lv = Math.min(2, Math.max(0, p.level)) as 0 | 1 | 2;
+      const m = p.module as ModuleKey, lv = Math.min(maxLevel(m), Math.max(0, p.level)) as 0 | 1 | 2;
       if (!MODULES.includes(m) || !lv) continue;
       a.levels[m] = Math.max(a.levels[m], lv) as 0 | 1 | 2;
       const scope: Scope = r.departmentScoped ? a.departmentIds : 'all';
@@ -36,7 +36,6 @@ export function computeAccess(roles: RoleData[], departmentIds: number[]): Acces
   }
   // Trava: quem administra o sistema não revisa nem aprova, mesmo com outro perfil somado.
   if (a.levels.admin === 2) { a.caps.reviewInventory = false; a.caps.approveDpia = false; }
-  if (a.levels.audit === 2) a.levels.audit = 1;
   return a;
 }
 /** Conta root: só administração e trilha. Não revisa, não aprova e não vê registros. */

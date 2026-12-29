@@ -66,7 +66,7 @@ function Shell() {
           <div className="border-t border-line py-2"><p className={`break-words px-4 pt-1 font-bold ${hide}`}>{me.name}</p>
             <button type="button" onClick={() => void exit()} className="flex min-h-11 w-full items-center gap-3 border-l-4 border-transparent px-4 text-left text-link hover:bg-canvas"><LogOut aria-hidden className="size-5 shrink-0" /><span className={slim ? 'lg:sr-only' : 'underline underline-offset-2'}>{t('ui.logout')}</span></button></div>
         </aside>
-        <main id="conteudo" ref={main} tabIndex={-1} className="min-w-0 flex-1 p-4 sm:p-6"><Outlet /></main>
+        <main id="conteudo" ref={main} tabIndex={-1} className="min-w-0 flex-1 p-4 sm:p-6">{new URLSearchParams(loc.search).get('erro') === 'REAUTH_FAILED' && <div className="mb-4"><Note tone="error" role="alert">{t('error.REAUTH_FAILED')}</Note></div>}<Outlet /></main>
       </div>
     </div>
   );

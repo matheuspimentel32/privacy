@@ -185,6 +185,31 @@ test('auditor consulta a trilha, confere a integridade e não edita', async ({ p
 
 test('sem grupo não entra; saída encerra a sessão; idioma muda', async ({ page }) => {
   await page.goto('/entrar'); await page.getByRole('button', { name: 'English (US)' }).click(); await expect(page.getByRole('link', { name: 'Sign in with Microsoft' })).toBeVisible(); await page.getByRole('button', { name: 'Português (Brasil)' }).click();
-  await page.getByRole('link', { name: 'Entrar com a Microsoft' }).click(); await page.locator('button[value="sem-grupo"]').click(); await expect(page.getByText('Sua conta ainda não tem acesso')).toBeVisible();
+  await page.getByRole('link', { name: 'Entrar com a Microsoft' }).click(); await page.locator('button[value="sem-grupo"]').click(); await expect(page.getByText('Sua conta não tem acesso ao CSD Privacy. Fale com o administrador do sistema.')).toBeVisible();
   await login(page, 'cgdp'); await page.getByRole('button', { name: 'Sair', exact: true }).click(); await page.waitForURL(/logout|saiu/); await page.goto('/dpias'); await expect(page).toHaveURL(/entrar/);
+});
+
+test('processo digitado por colaborador é conferido, aparece em Sugestões e é aprovado', async ({ page }) => {
+  await login(page, 'colaborador-a', '/inventario/nova');
+  await page.getByLabel(/^Dono do processo/).selectOption('');
+  await page.getByRole('combobox', { name: 'Processo', exact: true }).click();
+  await expect(page.getByRole('option', { name: 'Escolha primeiro o dono do processo.' })).toBeVisible();
+  await page.context().clearCookies(); await login(page, 'colaborador-a', '/inventario/importar');
+  const head = 'Departamento;Processo;Atividade;Descrição;Papel;Finalidade;Dados pessoais;Titulares;Base legal;Essencial', row = 'Departamento A;Processo com ero;Atividade importada;Texto;Controlador;Controle de acesso;Nome completo;Pessoa funcionária;Obrigação legal;Sim';
+  await page.locator('input[type=file]').setInputFiles({ name: 'inventario.csv', mimeType: 'text/csv', buffer: Buffer.from(`${head}\n${row}\n`) });
+  await expect(page.getByText('1 processo novo, que não está no cadastro: PROCESSO COM ERO (Departamento A).')).toBeVisible();
+  await accessible(page, 'conferência com processo novo');
+  await page.getByRole('button', { name: 'Importar 1 registro' }).click(); await expect(page).toHaveURL(/\/inventario$/);
+  await page.context().clearCookies(); await login(page, 'admin', '/administracao/cadastros?aba=suggestions');
+  await expect(page.getByRole('heading', { name: 'Processos a aprovar' })).toBeVisible(); await accessible(page, 'processos a aprovar');
+  await page.getByRole('button', { name: 'Trocar por item existente: PROCESSO COM ERO' }).click(); await expect(page.getByLabel('Processo que fica')).toBeVisible(); await accessible(page, 'mesclar processo'); await page.getByRole('button', { name: 'Fechar' }).click();
+  await page.getByRole('button', { name: 'Aprovar: PROCESSO COM ERO' }).click(); await expect(page.getByRole('button', { name: 'Aprovar: PROCESSO COM ERO' })).toHaveCount(0);
+});
+
+test('confirmar a identidade com outra pessoa volta à tela de origem com o motivo; prazo acima de 15 dias alerta', async ({ page }) => {
+  await login(page, 'admin', '/administracao/configuracoes?aba=requests');
+  const due = page.getByLabel('Prazo de resposta, em dias corridos'); await page.getByRole('button', { name: 'Confirmar identidade' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Confirmar identidade' }).click();
+  await page.locator('button[value="encarregado"]').click();
+  await expect(page).toHaveURL(/configuracoes\?aba=requests&erro=REAUTH_FAILED/); await expect(page.getByRole('alert')).toContainText('A identidade não foi confirmada');
+  await expect(due).toBeVisible(); await due.fill('16'); await expect(page.getByText('Acima de 15 dias.')).toBeVisible(); await due.fill('15'); await expect(page.getByText('Acima de 15 dias.')).toHaveCount(0);
 });

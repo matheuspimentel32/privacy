@@ -13,7 +13,7 @@ export interface Badge extends Position { level: number; name: string; color: st
 export interface DpiaDetail {
   id: number; version: number; revision: number; current: boolean; status: DpiaStatus; processName: string; activityName: string; startDate: string; role: 'CONTROLLER' | 'OPERATOR' | null; internationalTransfer: boolean | null; allDataNecessary: boolean | null; justification: string;
   inherent: Badge; residual: Badge; matrix: RiskMatrix; options: Record<DpiaOptionField, { id: number; name: string; marker: string | null }[]>; custom: CustomRow[];
-  history: { revision: number; kind: 'SUBMITTED' | 'APPROVED' | 'ADJUSTED' | 'RETURNED'; opinion: string; bySubstitute: boolean; level: string | null; previous: string | null; at: string; by: string | null }[]; revisions: { id: number; revision: number; status: DpiaStatus }[]; can: { edit: boolean; decide: boolean; selfSubmitted: boolean };
+  history: { revision: number; kind: 'SUBMITTED' | 'APPROVED' | 'ADJUSTED' | 'RETURNED'; opinion: string; bySubstitute: boolean; level: string | null; previous: string | null; at: string; by: string | null }[]; revisions: { id: number; revision: number; status: DpiaStatus }[]; can: { edit: boolean; decide: boolean; selfSubmitted: boolean; substituteOff: boolean };
 }
 type Form = FormData & { matrix: RiskMatrix };
 interface State { processName: string; activityName: string; startDate: string; role: 'CONTROLLER' | 'OPERATOR' | null; internationalTransfer: boolean | null; allDataNecessary: boolean | null; inherent: Position | null; residual: Position | null; justification: string; options: Record<DpiaOptionField, Chosen[]>; custom: CustomState; version?: number }

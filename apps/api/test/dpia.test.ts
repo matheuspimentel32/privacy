@@ -72,14 +72,25 @@ describe('decisão', () => {
   });
   it('substituto só decide na ausência, e o histórico mostra', async () => {
     const set = async (absenceStart: string) => { const v = (await admin.get('/admin/parameters/officer')).body.version; expect((await admin.put('/admin/parameters/officer', { version: v, value: { name: 'E', email: '', substituteName: 'S', substituteEmail: '', substituteUserId: sub.userId, absenceStart, absenceEnd: '' } })).status).toBe(204); };
-    const id = await create(cgdp); await set(''); expect((await decide(sub, id)).body.code).toBe('SUBSTITUTE_NOT_ACTIVE');
-    await set(today()); expect((await decide(sub, id)).status).toBe(200);
+    const id = await create(cgdp), can = async () => (await sub.get(`/dpias/${id}`)).body.can, listed = async () => (await sub.get('/dpias?size=100')).body.items.find((x: { id: number }) => x.id === id).can.decide, told = async () => (await sub.get('/notifications')).body.some((n: { key: string }) => n.key.startsWith(`dpiaPending:${id}:`));
+    await set(''); expect((await decide(sub, id)).body.code).toBe('SUBSTITUTE_NOT_ACTIVE');
+    // Fora da ausência, a tela não oferece a decisão e diz o motivo.
+    expect(await can()).toMatchObject({ decide: false, substituteOff: true }); expect([await listed(), await told()]).toEqual([false, false]);
+    await set(today()); expect(await can()).toMatchObject({ decide: true, substituteOff: false }); expect([await listed(), await told()]).toEqual([true, true]);
+    expect((await decide(sub, id)).status).toBe(200);
     expect((await get(id)).history.at(-1)).toMatchObject({ kind: 'APPROVED', bySubstitute: true });
     expect(await h.c.auditEvent.count({ where: { action: 'dpia_approved', actorType: 'substitute' } })).toBe(1);
   });
 });
 
 describe('versões e matriz', () => {
+  it('a devolução avisa só quem enviou, ou quem pode corrigir se a pessoa saiu', async () => {
+    const id = await create(a), told = async (c: Client) => (await c.get('/notifications')).body.some((n: { key: string }) => n.key.startsWith(`returned:d${id}:`));
+    expect((await decide(dpo, id, { action: 'return', opinion: 'Rever' })).status).toBe(200);
+    expect(await Promise.all([a, cgdp, dpo, admin].map(told))).toEqual([true, false, false, false]);
+    await h.c.appUser.update({ where: { id: a.userId! }, data: { active: false } });
+    try { expect(await told(cgdp)).toBe(true); } finally { await h.c.appUser.update({ where: { id: a.userId! }, data: { active: true } }); }
+  });
   it('reavaliar cria versão e preserva a anterior', async () => {
     const id = await create(cgdp); await decide(dpo, id); const v = (await get(id)).version;
     const next = (await cgdp.put(`/dpias/${id}`, k.dpia({ version: v, residual: { p: 1, i: 1 } }))).body.id as number;

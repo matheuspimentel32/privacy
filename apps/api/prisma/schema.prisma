@@ -183,6 +183,7 @@ model Process {
   departmentId Int        @map("department_id")
   name         String
   nameKey      String     @map("name_key")
+  status       String     @default("OFFICIAL")
   version      Int        @default(0)
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
