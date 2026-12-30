@@ -1,4 +1,4 @@
-# Só a estrutura dos segredos. Os valores são gravados pela DOP, fora do Terraform e do git.
+# Só a estrutura dos segredos. Os valores são gravados pela equipe de infraestrutura, fora do Terraform e do git.
 locals {
   app_secrets     = concat(["DATABASE_URL", "CONFIG_ENCRYPTION_KEY", "SESSION_SECRET"], var.mail_mode == "graph" ? ["MAIL_CERTIFICATE"] : [])
   migrate_secrets = ["MIGRATION_DATABASE_URL"]

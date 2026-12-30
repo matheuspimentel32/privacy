@@ -12,7 +12,7 @@ O Terraform descreve ALB interno com WAF, ECS Fargate, RDS Multi-AZ, S3, KMS e S
 - Acessos ao balanceador e ao WAF são gravados, com cookie, token e parâmetros de busca ocultos no log do WAF. O log do balanceador guarda o endereço completo.
 - O limite de requisições fica na memória de cada instância. Com duas instâncias, o limite real dobra. O WAF não tem regra de taxa.
 - A saída para um SIEM em porta diferente da 443 é liberada só para a rede informada em `siem`.
-- O backend do estado é definido pela DOP.
+- O backend do estado é definido pela equipe de infraestrutura.
 
 ## Alternativa descartada
 

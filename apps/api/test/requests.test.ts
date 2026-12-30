@@ -42,7 +42,9 @@ describe('titulares', () => {
   });
   it('a resposta aceita o e-mail do Encarregado na assinatura, e só ele', async () => {
     const cur = (await admin.get('/admin/parameters/officer')).body; expect((await admin.put('/admin/parameters/officer', { version: cur.version, value: { ...cur.value, name: 'Pessoa Encarregada', email: 'encarregado@empresa.example' } })).status).toBe(204);
-    const id = await create(); await dpo.post(`/requests/${id}/identity`, { version: 0 }); const text = ((await get(id)).template as string).replace(/\[[^\]]*\]/, 'os dados seguem abaixo.'); expect(text).toContain('encarregado@empresa.example');
+    const id = await create(); await dpo.post(`/requests/${id}/identity`, { version: 0 }); const half = ((await get(id)).template as string).replace(/\[descrever[^\]]*\]/, 'os dados seguem abaixo.'), text = half.replace('[nome da empresa]', 'Empresa Fictícia');
+    // O modelo inicial não traz nome de empresa: sem preencher, a resposta não sai.
+    expect((await say(id, 'COMPANY_REPLY', half)).body.details).toEqual([{ field: 'text', code: 'PLACEHOLDER' }]); expect(text).toContain('encarregado@empresa.example');
     for (const bad of ['falso-encarregado@empresa.example', 'encarregado@empresa.example.com', 'titular@example.com']) expect((await say(id, 'COMPANY_REPLY', `${text}\n${bad}`)).body.details, bad).toEqual([{ field: 'text', code: 'HOLDER_DATA' }]);
     expect((await say(id, 'COMPANY_REPLY', text)).status).toBe(200);
   });

@@ -6,7 +6,7 @@ terraform {
       version = "6.75.0"
     }
   }
-  # O estado guarda dados sensíveis. O backend (S3 com KMS e trava) é definido pela DOP.
+  # O estado guarda dados sensíveis. O backend (S3 com KMS e trava) é definido pela equipe de infraestrutura.
   backend "s3" {}
 }
 
