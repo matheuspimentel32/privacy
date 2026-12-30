@@ -19,7 +19,8 @@ export async function currentMatrix(tx: Tx): Promise<{ id: number | null; matrix
   const m = await tx.riskMatrixVersion.findFirst({ orderBy: { id: 'desc' } });
   return m ? { id: m.id, matrix: m.matrix as unknown as RiskMatrix } : { id: null, matrix: DEFAULT_MATRIX };
 }
-const approval = (d: Row) => (d.status === 'APPROVED' ? d.decisions.findLast((x) => x.decision === 'APPROVED' || x.decision === 'ADJUSTED') : undefined);
+type Rated = Pick<Row, 'status' | 'inherentP' | 'inherentI' | 'residualP' | 'residualI'> & { decisions: (Pick<Row['decisions'][number], 'decision' | 'inherentLevel' | 'residualLevel'> & { matrix: { matrix: Prisma.JsonValue } | null | undefined })[] };
+const approval = <T extends Rated>(d: T) => (d.status === 'APPROVED' ? d.decisions.findLast((x) => x.decision === 'APPROVED' || x.decision === 'ADJUSTED') : undefined);
 
 /** O substituto só decide na ausência registrada do Encarregado. */
 export const substituteOff = (o: Parameters['officer'], userId: number | null): boolean => {
@@ -34,7 +35,7 @@ export class DpiaService {
   private where(): Prisma.DpiaWhereInput { const s = actor().access.view.dpia; return s === 'all' ? {} : { departmentId: { in: s } }; }
 
   /** Aprovado usa nível, nome e matriz gravados na aprovação. Os demais, a matriz atual. */
-  private view(d: Row, m: RiskMatrix) {
+  private view(d: Rated, m: RiskMatrix) {
     const a = approval(d), matrix = (a?.matrix?.matrix as unknown as RiskMatrix | undefined) ?? m;
     const inherent = { p: d.inherentP, i: d.inherentI }, residual = { p: d.residualP, i: d.residualI };
     const badge = (level: number) => ({ level, name: matrix.levels[level - 1]?.name ?? '', color: matrix.levels[level - 1]?.color ?? '#FFFFFF' });
@@ -42,12 +43,18 @@ export class DpiaService {
   }
   private async summaries(where: Prisma.DpiaWhereInput) {
     const tx = this.db.client, { matrix } = await currentMatrix(tx), p = await this.params.get('deadlines'), now = today(), { access, userId } = actor(), off = substituteOff(await this.params.get('officer'), userId);
-    const rows = await tx.dpia.findMany({ where: { AND: [this.where(), { current: true }, where] }, include });
+    // A lista não precisa dos textos nem de todos os itens. Cada matriz é lida uma vez, não uma por decisão.
+    const found = await tx.dpia.findMany({ where: { AND: [this.where(), { current: true }, where] }, select: {
+      id: true, seriesId: true, revision: true, processName: true, activityName: true, startDate: true, departmentId: true, inherentP: true, inherentI: true, residualP: true, residualI: true, status: true, submittedBy: true,
+      options: { where: { field: 'sensitiveData' }, select: { field: true } }, decisions: { where: { decision: { in: ['APPROVED', 'ADJUSTED'] } }, orderBy: { id: 'asc' }, select: { decision: true, inherentLevel: true, residualLevel: true, matrixId: true } },
+    } });
+    const matrices = new Map((await tx.riskMatrixVersion.findMany({ where: { id: { in: [...new Set(found.flatMap((d) => d.decisions.flatMap((x) => x.matrixId ?? [])))] } } })).map((x) => [x.id, x]));
+    const rows = found.map((d) => ({ ...d, decisions: d.decisions.map((x) => ({ ...x, matrix: x.matrixId ? matrices.get(x.matrixId) : null })) }));
     const last = new Map((await tx.dpia.groupBy({ by: ['seriesId'], where: { seriesId: { in: rows.map((r) => r.seriesId) }, approvedAt: { not: null } }, _max: { approvedAt: true } })).map((x) => [x.seriesId, x._max.approvedAt]));
     return rows.map((d) => {
       const v = this.view(d, matrix), at = last.get(d.seriesId), assessedAt = at ? today(at) : null;
       return {
-        id: d.id, processName: d.processName, activityName: d.activityName, sensitive: d.options.some((o) => o.field === 'sensitiveData'), startDate: toDay(d.startDate),
+        id: d.id, processName: d.processName, activityName: d.activityName, sensitive: d.options.length > 0, startDate: toDay(d.startDate),
         inherent: { level: v.inherent.level, name: v.inherent.name, color: v.inherent.color }, residual: { level: v.residual.level, name: v.residual.name, color: v.residual.color },
         status: d.status, revision: d.revision, assessedAt, expired: !!assessedAt && daysBetween(now, addDays(assessedAt, p.dpiaValidityDays)) < 0,
         can: { edit: d.status !== 'PENDING' && inScope(access.edit.dpia, d.departmentId), decide: d.status === 'PENDING' && access.caps.approveDpia && d.submittedBy !== userId && !off },

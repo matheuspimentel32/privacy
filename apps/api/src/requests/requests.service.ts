@@ -57,7 +57,7 @@ export class RequestsService {
     if (!r) throw notFound();
     const [p, officer, custom, names] = await Promise.all([this.params.get('requests'), this.params.get('officer'), this.options.customOf('request', [id]), people(this.db.client, [...r.interactions.map((i) => i.actorId), r.identityConfirmedBy])]);
     const { access } = actor(), edit = this.canEdit(), isOpen = open.includes(r.status as RequestStatus);
-    const where = await this.inventory.load(access.view.inventory, { options: { some: { field: 'subjects', itemId: r.linkId } } });
+    const where = await this.inventory.load(access.view.inventory, { options: { some: { field: 'subjects', itemId: r.linkId } } }, this.db.client, { fields: ['systems'] });
     const vars: Record<string, string> = { protocolo: protocol(r.id), natureza: r.nature.name.toLocaleLowerCase('pt-BR'), encarregado: officer.name, email: officer.email, titular: r.holderName };
     // O nome também aparece na saudação das respostas registradas.
     const seen = (s: string) => (edit ? s : hideName(s, r.holderName, '[titular]'));

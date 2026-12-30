@@ -32,7 +32,7 @@ Situação em 28/12/2026. As fases foram feitas em sequência, sem parada, por d
 - **SIEM real:** nenhum produto foi conectado. QRadar, Sentinel, Splunk e Google SecOps foram simulados.
 - **AWS:** nada foi publicado. RDS, S3, KMS, WAF e ECS só passaram por `validate`.
 - **CI no GitLab:** os comandos foram executados localmente; o pipeline em si, não.
-- **Volume:** sem teste de carga nem com o inventário real.
+- **Volume:** carga medida só com dados inventados, na máquina de desenvolvimento ([ADR 0018](adr/0018-desempenho.md)). Falta o inventário real e o ambiente da AWS.
 - **Navegadores:** só Chromium. Falta Edge, Firefox e Safari.
 - **Acessibilidade com pessoas:** falta leitor de tela.
 - **Inglês:** a tradução não teve revisão de pessoa fluente.

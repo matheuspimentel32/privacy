@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { addDays, daysBetween, fromDay, type NotificationType, OPEN_REQUEST_STATUS, today, toDay } from '@csd/shared';
+import type { Scope } from '../auth/access.js';
 import { certInfo } from '../auth/saml.service.js';
 import { actor } from '../core/context.js';
 import { Db } from '../core/db.js';
 import { Params } from '../core/params.js';
 import { DpiaService, substituteOff } from '../dpia/dpia.service.js';
-import { countItems, InventoryReader, needsReview } from '../inventory/reader.js';
+import { InventoryReader } from '../inventory/reader.js';
 import { protocol, RequestsService } from '../requests/requests.service.js';
 
 export interface Notice { key: string; type: NotificationType; variant: string; path: string; params: Record<string, string | number>; read: boolean }
@@ -19,15 +20,17 @@ export class DashboardService {
 
   /** Cada bloco só aparece para quem consulta o módulo de origem. */
   async summary() {
-    const { access } = actor(), l = access.levels;
-    const list = l.inventory ? await this.reader.load(access.view.inventory) : [];
-    return {
-      requests: l.requests ? await this.requests.stats() : null,
-      inventory: l.inventory ? { total: list.length, pending: list.filter(needsReview).length, sensitive: list.filter((a) => a.options.sensitiveData.length).length,
-        legitimateInterest: list.filter((a) => a.options.legalBases.some((b) => b.marker === 'legitimateInterest')).length, legitimateInterestId: (await this.db.client.optionItem.findUnique({ where: { marker: 'legitimateInterest' }, select: { id: true } }))?.id ?? null } : null,
-      dpia: l.dpia ? await this.dpias.stats() : null,
-      rankings: l.lookup && l.inventory ? { personalData: countItems(list, 'personalData').slice(0, 5), systems: countItems(list, 'systems').slice(0, 5) } : null,
-    };
+    const { access } = actor(), l = access.levels, scope = access.view.inventory;
+    const [requests, inventory, dpia, top] = await Promise.all([
+      l.requests ? this.requests.stats() : null, l.inventory ? this.inventory(scope) : null, l.dpia ? this.dpias.stats() : null,
+      l.lookup && l.inventory ? this.reader.items(scope, ['personalData', 'systems']) : null,
+    ]);
+    return { requests, inventory, dpia, rankings: top ? { personalData: top.personalData!.slice(0, 5), systems: top.systems!.slice(0, 5) } : null };
+  }
+  private async inventory(scope: Scope) {
+    const legit = await this.db.client.optionItem.findUnique({ where: { marker: 'legitimateInterest' }, select: { id: true } });
+    const [totals, sensitive, legitimateInterest] = await Promise.all([this.reader.totals(scope), this.reader.count(scope, { field: 'sensitiveData' }), legit ? this.reader.count(scope, { field: 'legalBases', itemId: legit.id }) : 0]);
+    return { ...totals, sensitive, legitimateInterest, legitimateInterestId: legit?.id ?? null };
   }
 
   /** Avisos calculados na leitura, a partir do estado e da permissão de agora. */
@@ -46,8 +49,8 @@ export class DashboardService {
     const active = new Set((on.returned ? await c.appUser.findMany({ where: { active: true, deletedAt: null }, select: { id: true } }) : []).map((u) => u.id)), mine = (author: number | null) => author === userId || author === null || !active.has(author);
     if (on.returned && access.levels.dpia === 2) for (const d of (await c.dpia.findMany({ where: { ...(access.edit.dpia === 'all' ? {} : { departmentId: { in: access.edit.dpia } }), current: true, status: 'RETURNED', OR: [{ submittedBy: null }, { submittedBy: userId }, { submittedBy: { notIn: [...active] } }] }, take: 100 }))) add('returned', `d${d.id}`, d.version, `/dpias/${d.id}`, { name: d.activityName }, 'dpia');
     if (access.levels.inventory === 2) {
-      const list = await this.reader.load(access.edit.inventory, { status: { in: ['RETURNED', 'REVIEWED'] } }), { reviewWarningDays } = await this.params.get('deadlines');
-      for (const a of list) {
+      const { reviewWarningDays } = await this.params.get('deadlines');
+      for (const a of await this.reader.due(access.edit.inventory)) {
         if (a.status === 'RETURNED') { if (on.returned && mine(a.editedBy)) add('returned', `a${a.id}`, a.version, `/inventario/${a.id}`, { name: a.name }, 'activity'); }
         else if (on.reviewDue && a.expiresInDays !== null && a.expiresInDays <= reviewWarningDays) add('reviewDue', a.id, `${a.reviewedAt}${a.expiresInDays < 0 ? 'v' : ''}`, `/inventario/${a.id}`, { name: a.name, days: Math.abs(a.expiresInDays) }, a.expiresInDays < 0 ? 'late' : '');
       }

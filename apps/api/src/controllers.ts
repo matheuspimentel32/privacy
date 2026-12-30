@@ -27,7 +27,7 @@ import { CSV_MIME, ExportService, JSON_MIME, PDF_MIME } from './exports/export.s
 import { COLUMNS } from './inventory/csv.js';
 import { ImportService } from './inventory/import.service.js';
 import { InventoryService } from './inventory/inventory.service.js';
-import { InventoryReader, needsReview } from './inventory/reader.js';
+import { InventoryReader } from './inventory/reader.js';
 import { LookupService } from './lookup/lookup.service.js';
 import { RequestsService } from './requests/requests.service.js';
 import { SiemService } from './siem/siem.service.js';
@@ -111,7 +111,7 @@ export class InventoryController {
   confirm(@Body() raw: unknown, @Query('digest', zod(digest)) d: string) { return this.imports.confirm(raw, d); }
   /** Usado pelo painel de teste de totais: mesma contagem da lista. */
   @Get('totals') @CanView('inventory')
-  async totals() { const l = await this.reader.load(actor().access.view.inventory); return { total: l.length, pending: l.filter(needsReview).length }; }
+  totals() { return this.reader.totals(actor().access.view.inventory); }
 }
 
 @Controller('lookup')

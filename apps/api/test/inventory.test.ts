@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addDays, toCsv, today } from '@csd/shared';
 import { COLUMNS } from '../src/inventory/csv.js';
+import { countItems, InventoryReader, needsReview } from '../src/inventory/reader.js';
 import { type Client, createHarness, dep, type Harness, kit } from './harness.js';
 
 let h: Harness, k: Awaited<ReturnType<typeof kit>>, A = 0, B = 0, cgdp: Client, dpo: Client, a: Client, b: Client, admin: Client;
@@ -208,5 +209,31 @@ describe('consulta de dados', () => {
   it('exporta todos os registros do filtro', async () => {
     const e = await dpo.post(`/lookup/export/csv?dimension=systems&itemId=${k.ids.sysA}`), t = [...h.files.entries()].find(([x]) => x.endsWith(e.body.id))![1].toString('utf8');
     expect(t.trim().split('\r\n').length - 1).toBe(await h.c.activityOption.count({ where: { field: 'systems', itemId: k.ids.sysA } }));
+  });
+});
+
+describe('leitura resumida, para listas grandes', () => {
+  it('somas e linhas do banco são iguais às fichas, no total e por departamento', async () => {
+    const reader = h.service(InventoryReader), day = (n: number) => new Date(Date.now() - n * 86_400_000), ids: number[] = [];
+    for (const d of [A, B]) for (const n of [5, 340, 364, 365, 366, 700]) { const id = await create(cgdp, d); ids.push(id); await h.c.activity.update({ where: { id }, data: { status: 'REVIEWED', reviewedAt: day(n) } }); }
+    await h.c.activity.update({ where: { id: ids[0]! }, data: { status: 'RETURNED' } });
+    // Virada do dia em São Paulo: 02h30 UTC ainda é o dia anterior.
+    await h.c.activity.update({ where: { id: ids[1]! }, data: { reviewedAt: new Date(`${addDays(today(), -365)}T02:30:00Z`) } });
+    const fields = ['personalData', 'sensitiveData', 'systems', 'legalBases', 'controls'] as const, short = (l: { id: number; version: number; displayStatus: string; expiresInDays: number | null; reviewedAt: string | null }[]) => l.map((x) => [x.id, x.version, x.displayStatus, x.expiresInDays, x.reviewedAt]);
+    for (const scope of ['all', [A], [B], []] as ('all' | number[])[]) {
+      const full = await reader.load(scope), withA = full.filter((x) => x.options.systems.some((i) => i.id === k.ids.sysA));
+      expect(await reader.totals(scope)).toEqual({ total: full.length, pending: full.filter(needsReview).length });
+      expect(await reader.items(scope, fields)).toEqual(Object.fromEntries(fields.map((f) => [f, countItems(full, f)])));
+      expect(await reader.items(scope, fields, { field: 'systems', itemId: k.ids.sysA })).toEqual(Object.fromEntries(fields.map((f) => [f, countItems(withA, f)])));
+      expect(await reader.count(scope, { field: 'systems', itemId: k.ids.sysA }, { field: 'sensitiveData' })).toBe(withA.filter((x) => x.options.sensitiveData.length).length);
+      expect(short(await reader.lines(scope))).toEqual(short(full));
+      const due = (x: { status: string; expiresInDays: number | null }) => x.status === 'RETURNED' || (x.expiresInDays !== null && x.expiresInDays <= 30);
+      expect(short((await reader.due(scope)).filter(due))).toEqual(short(full.filter(due)));
+    }
+    expect((await reader.load([A])).length).toBeLessThan((await reader.load('all')).length);
+  });
+  it('a ficha pedida só com alguns campos não traz os outros', async () => {
+    const [one] = await h.service(InventoryReader).load([A], {}, undefined, { fields: ['personalData'], take: 1 });
+    expect(one!.options.personalData.length).toBeGreaterThan(0); expect(one!.options.systems).toEqual([]);
   });
 });

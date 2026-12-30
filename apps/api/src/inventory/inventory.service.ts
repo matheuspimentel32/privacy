@@ -27,23 +27,21 @@ export class InventoryService {
   async tree(q: string, status?: string) {
     const { access } = actor(), scope = access.view.inventory;
     const [list, deps, procs] = await Promise.all([
-      this.reader.load(scope),
+      this.reader.lines(scope),
       this.db.client.department.findMany({ where: scope === 'all' ? {} : { id: { in: scope } }, orderBy: { name: 'asc' } }),
       this.db.client.process.groupBy({ by: ['departmentId'], _count: true }),
     ]);
-    const k = fold(q);
-    const hit = list.filter((a) => (!k || fold(a.name).includes(k) || fold(a.processName).includes(k)) && (!status || (status === 'pending' ? needsReview(a) : a.displayStatus === status)));
+    const k = fold(q), matches = new Map([...new Set(list.map((a) => a.processName))].map((n) => [n, fold(n).includes(k)])), count = new Map(procs.map((p) => [p.departmentId, p._count])), pending = new Map<number, number>();
+    for (const a of list) if (needsReview(a)) pending.set(a.departmentId, (pending.get(a.departmentId) ?? 0) + 1);
+    const hit = list.filter((a) => (!status || (status === 'pending' ? needsReview(a) : a.displayStatus === status)) && (!k || matches.get(a.processName) || fold(a.name).includes(k)));
+    const nature = await this.reader.nature(hit.map((a) => a.id), 5), tree = new Map<number, Map<number, { id: number; name: string; activities: unknown[] }>>();
+    for (const a of hit) {
+      const own = tree.get(a.departmentId) ?? new Map<number, { id: number; name: string; activities: unknown[] }>(), p = own.get(a.processId) ?? { id: a.processId, name: a.processName, activities: [] }, n = nature.get(a.id);
+      tree.set(a.departmentId, own); own.set(a.processId, p);
+      p.activities.push({ id: a.id, name: a.name, status: a.displayStatus, reviewedAt: a.reviewedAt, expiresInDays: a.expiresInDays, nature: n?.shown ?? [], more: Math.max(0, (n?.total ?? 0) - 5) });
+    }
     return {
-      departments: deps.map((d) => {
-        const own = list.filter((a) => a.departmentId === d.id), shown = hit.filter((a) => a.departmentId === d.id), ps = new Map<number, { id: number; name: string; activities: unknown[] }>();
-        for (const a of shown) {
-          const p = ps.get(a.processId) ?? { id: a.processId, name: a.processName, activities: [] };
-          const nature = [...a.options.sensitiveData.map((i) => ({ name: i.name, sensitive: true })), ...a.options.personalData.map((i) => ({ name: i.name, sensitive: false }))];
-          p.activities.push({ id: a.id, name: a.name, status: a.displayStatus, reviewedAt: a.reviewedAt, expiresInDays: a.expiresInDays, nature: nature.slice(0, 5), more: Math.max(0, nature.length - 5) });
-          ps.set(a.processId, p);
-        }
-        return { id: d.id, name: d.name, processCount: procs.find((x) => x.departmentId === d.id)?._count ?? 0, pending: own.filter(needsReview).length, processes: [...ps.values()] };
-      }).filter((d) => (!k && !status) || d.processes.length),
+      departments: deps.map((d) => ({ id: d.id, name: d.name, processCount: count.get(d.id) ?? 0, pending: pending.get(d.id) ?? 0, processes: [...(tree.get(d.id)?.values() ?? [])] })).filter((d) => (!k && !status) || d.processes.length),
     };
   }
   /** Departamentos e processos em que a pessoa pode cadastrar. */
