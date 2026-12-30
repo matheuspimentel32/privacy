@@ -5,7 +5,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const root = process.cwd(), filter = new RegExp(process.argv[2] ?? ''), PARALLEL = 5;
-const G = 'auth/guard.ts', S = 'auth/saml.service.ts', D = 'dpia/dpia.service.ts', Q = 'requests/requests.service.ts', A = 'admin/security.service.ts', R = 'auth/root.service.ts', B = 'admin/backup.service.ts', E = 'exports/export.service.ts', I = 'inventory/inventory.service.ts', SS = 'auth/session.service.ts';
+const G = 'auth/guard.ts', S = 'auth/saml.service.ts', D = 'dpia/dpia.service.ts', L = 'dpia/link.ts', Q = 'requests/requests.service.ts', A = 'admin/security.service.ts', R = 'auth/root.service.ts', B = 'admin/backup.service.ts', E = 'exports/export.service.ts', I = 'inventory/inventory.service.ts', SS = 'auth/session.service.ts';
 /** [trava, arquivo, trecho original, trecho desligado, testes] */
 const LIST = [
   ['permissão por módulo', G, 'if (!ok) await this.deny();', '', 'security'],
@@ -32,6 +32,15 @@ const LIST = [
   ['root: bloqueio por tentativas', R, 'if (r.lockedUntil && r.lockedUntil > new Date())', 'if (false)', 'root'],
   ['root: senha fraca', R, 'if (weakPassword(password) || (await this.check(password)).ok)', 'if (false)', 'root'],
   ['root: confirmação com a senha', R, "if (!(await this.check(d.password)).ok) return this.failed('reauth');", '', 'root'],
+  ['DPIA: ligado segue o departamento da atividade', L, "{ activity: { process: { departmentId: { in: s } } } }] }", '{ activityId: { not: null } }] }', 'dpia'],
+  ['DPIA: um por atividade', D, "if (await this.links.live(tx, a.id)) throw refuse('ACTIVITY_HAS_DPIA');", '', 'dpia'],
+  ['DPIA: atividade fora do alcance', D, 'const a = await this.links.activity(tx, access.edit.dpia, activityId);', "const a = await this.links.activity(tx, 'all', activityId);", 'dpia'],
+  ['DPIA: vínculo com atividade fora do alcance', D, 'const a = await this.links.activity(tx, access.edit.dpia, d.activityId);', "const a = await this.links.activity(tx, 'all', d.activityId);", 'dpia'],
+  ['DPIA: rascunho incompleto não é enviado', D, ".filter((m) => !d.draft || m.code === 'INVALID')", ".filter((m) => m.code === 'INVALID')", 'dpia'],
+  ['DPIA: cancelar rascunho pede justificativa', L, "if (!reason) throw refuse('DPIA_DRAFT_OPEN');", '', 'dpia'],
+  ['DPIA: cancelado não é editado', D, "if (cur.status === 'CANCELED') throw refuse('DPIA_CANCELED');", '', 'dpia'],
+  ['DPIA: só rascunho é salvo sem envio', D, "if (d.draft && cur.status !== 'DRAFT') throw refuse('DPIA_NOT_DRAFT');", '', 'dpia'],
+  ['DPIA: CSV não cancela rascunho', 'inventory/import.service.ts', "if (current && input.dpiaNeed === 'NOT_REQUIRED' && drafts.has(current.id))", 'if (false)', 'dpia'],
   ['DPIA: autoaprovação', D, 'if (cur.submittedBy === userId)', 'if (false)', 'dpia'],
   ['DPIA: substituto só na ausência', D, 'if (substituteOff(officer, userId)) return', 'if (false) return', 'dpia'],
   ['DPIA: decisão não oferecida ao substituto', D, 'decide: waiting && !off && ', 'decide: waiting && ', 'dpia'],
@@ -40,13 +49,13 @@ const LIST = [
   ['processo novo vira sugestão', 'inventory/inventory.service.ts', "? 'OFFICIAL' : 'SUGGESTED'", "? 'OFFICIAL' : 'OFFICIAL'", 'admin inventory'],
   ['mescla de processo no mesmo departamento', 'admin/catalog.service.ts', ' || from.departmentId !== to.departmentId) throw', ') throw', 'admin'],
   ['mescla de processo sem atividade repetida', 'admin/catalog.service.ts', "throw refuse('PROCESS_MERGE_REPEATED')", 'void 0', 'admin'],
-  ['DPIA: base legal incompatível', D, 'if (!(ids.sensitiveData.length ? b.appliesSensitive : b.appliesCommon))', 'if (false)', 'dpia'],
-  ['DPIA: risco residual', D, 'if (!residualAllowed(inherent, ids.controls.length, residual))', 'if (false)', 'dpia', [['if (missing.length)', "if (missing.some((m) => m.field !== 'residualRisk'))"]]],
+  ['DPIA: base legal incompatível', D, 'if (list.some((b) => !(ids.sensitiveData.length ? b.appliesSensitive : b.appliesCommon)))', 'if (false)', 'dpia'],
+  ['DPIA: risco residual', D, 'if (residual && !residualAllowed(inherent, ids.controls.length, residual))', 'if (false)', 'dpia', [['if (missing.length)', "if (missing.some((m) => m.field !== 'residualRisk'))"]]],
   ['DPIA: identidade em risco alto', D, 'if (approve && level >= 4 && !recentAuth(reauthMinutes))', 'if (false)', 'dpia'],
   ['DPIA: outro departamento', D, 'where: { AND: [{ id }, this.where()] }', 'where: { id }', 'dpia security'],
   ['DPIA: parecer obrigatório', D, 'if ((!approve || adjusted) && !d.opinion)', 'if (false)', 'dpia'],
   ['inventário: edição em outro departamento', I, 'if (!inScope(access.edit.inventory, a.departmentId)) throw notFound();', '', 'barriers'],
-  ['inventário: lista de outro departamento', I, 'this.reader.lines(scope),', "this.reader.lines('all'),", 'inventory security', [["findMany({ where: scope === 'all' ? {} : { id: { in: scope } }, orderBy", 'findMany({ orderBy']]],
+  ['inventário: lista de outro departamento', I, 'this.reader.lines(scope, noDpia', "this.reader.lines('all', noDpia", 'inventory security', [["findMany({ where: scope === 'all' ? {} : { id: { in: scope } }, orderBy", 'findMany({ orderBy']]],
   ['inventário: autorrevisão', I, 'OR: [{ editedBy: null }, { editedBy: { not: userId } }]', '', 'inventory', [['if (a.editedBy === userId) {', 'if (false) {']]],
   ['consulta: outro departamento', 'lookup/lookup.service.ts', 'this.reader.load(scope, this.where(only)', "this.reader.load('all', this.where(only)", 'inventory security'],
   ['somas do inventário: outro departamento', 'inventory/reader.ts', "return scope === 'all' ? Prisma.sql`true`", 'return scope ? Prisma.sql`true`', 'inventory security'],

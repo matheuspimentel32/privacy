@@ -27,6 +27,7 @@ import { errorInfo, logger } from './core/logger.js';
 import { Params } from './core/params.js';
 import { DashboardService } from './dashboard/dashboard.service.js';
 import { DpiaService } from './dpia/dpia.service.js';
+import { DpiaLink } from './dpia/link.js';
 import { ExportService } from './exports/export.service.js';
 import { Reports } from './exports/reports.js';
 import { Storage } from './exports/storage.js';
@@ -45,7 +46,7 @@ export class AppModule {
     return {
       module: AppModule, controllers: CONTROLLERS,
       providers: [{ provide: ENV, useValue: env }, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_FILTER, useClass: ErrorFilter }, Db, Refusals, CryptoService, Params, SessionService, SamlService, RootService, OptionsService, CatalogService, SecurityService,
-        BackupService, BrandService, AuditService, InventoryReader, InventoryService, ImportService, LookupService, DpiaService, RequestsService, DashboardService, Storage, ExportService, Reports, SiemService, JobsService],
+        BackupService, BrandService, AuditService, InventoryReader, InventoryService, ImportService, LookupService, DpiaLink, DpiaService, RequestsService, DashboardService, Storage, ExportService, Reports, SiemService, JobsService],
     };
   }
 }

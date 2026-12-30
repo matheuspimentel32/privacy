@@ -18,7 +18,7 @@ import { NotificationSettingsPage, SecurityPage } from './pages/admin/security.j
 import { SettingsPage } from './pages/admin/settings.js';
 import { DashboardPage } from './pages/dashboard.js';
 import { DpiaDetailPage } from './pages/dpia-detail.js';
-import { DpiaFormPage } from './pages/dpia-form.js';
+import { DpiaFormPage, NewDpiaPage } from './pages/dpia-form.js';
 import { DpiaListPage } from './pages/dpia-list.js';
 import { ActivityPage, ActivityFormPage } from './pages/activity.js';
 import { ImportPage, InventoryPage } from './pages/inventory.js';
@@ -98,7 +98,7 @@ export const router = createBrowserRouter([{
       { path: '/', element: <Home /> }, { path: '/avisos', element: <NoticesPage /> }, { path: '/meu-acesso', element: <AccessPage /> },
       page('/inventario', 'inventory', <InventoryPage />), page('/inventario/nova', 'inventory', <ActivityFormPage key="nova" />, 2), page('/inventario/importar', 'inventory', <ImportPage />, 2), page('/inventario/:id', 'inventory', <ActivityPage />), page('/inventario/:id/editar', 'inventory', <ActivityFormPage key="editar" />, 2),
       page('/consulta', 'lookup', <LookupPage />),
-      page('/dpias', 'dpia', <DpiaListPage />), page('/dpias/novo', 'dpia', <DpiaFormPage key="novo" />, 2), page('/dpias/:id', 'dpia', <DpiaDetailPage />), page('/dpias/:id/editar', 'dpia', <DpiaFormPage key="editar" />, 2),
+      page('/dpias', 'dpia', <DpiaListPage />), page('/dpias/novo', 'dpia', <NewDpiaPage />, 2), page('/dpias/:id', 'dpia', <DpiaDetailPage />), page('/dpias/:id/editar', 'dpia', <DpiaFormPage />, 2),
       page('/titulares', 'requests', <RequestListPage />), page('/titulares/nova', 'requests', <RequestFormPage />, 2), page('/titulares/:id', 'requests', <RequestDetailPage />),
       { path: '/administracao', element: <AdminHome /> }, page('/administracao/cadastros', 'admin', <RecordsPage />), page('/administracao/cadastros/:key', 'admin', <ListPage />), page('/administracao/configuracoes', 'admin', <SettingsPage />), page('/administracao/autenticacao', 'admin', <AuthenticationPage />),
       page('/administracao/seguranca', 'admin', <SecurityPage />), page('/administracao/notificacoes', 'admin', <NotificationSettingsPage />), page('/administracao/identidade', 'admin', <BrandPage />), page('/administracao/copia', 'admin', <BackupPage />), page('/administracao/trilha', 'audit', <AuditPage />),

@@ -89,6 +89,7 @@ export async function createHarness(overrides: Record<string, string> = {}, sso 
   return h;
 }
 export const dep = async (h: Harness, l: 'A' | 'B'): Promise<number> => (await h.c.department.findUniqueOrThrow({ where: { nameKey: `departamento ${l.toLowerCase()}` } })).id;
+let serial = 0;
 /** Conteúdo pronto para cadastrar uma atividade ou um DPIA. */
 export async function kit(h: Harness) {
   const [cpf, name] = await h.items('personalData', 'Dado A', 'Dado B'), [health] = await h.items('sensitiveData', 'Dado sensível A'), [people, minors] = await h.items('subjects', 'Titular A', { name: 'Titular B', marker: 'minors' });
@@ -102,6 +103,16 @@ export async function kit(h: Harness) {
     activity: (departmentId: number, o: Record<string, unknown> = {}, options: Record<string, unknown> = {}) => ({ departmentId, process: { name: 'Processo A' }, name: 'Atividade A', description: 'Descrição da atividade', role: 'CONTROLLER', essential: true, options: { personalData: ref(cpf), subjects: ref(people), purposes: ref(purpose), legalBases: ref(law), systems: ref(sysA), ...options }, ...o }),
     dpia: (o: Record<string, unknown> = {}, options: Record<string, unknown> = {}) => ({ processName: 'Processo D', activityName: 'Atividade D', startDate: '2026-01-10', role: 'CONTROLLER', internationalTransfer: false, allDataNecessary: true, inherent: { p: 4, i: 4 }, residual: { p: 2, i: 3 }, justification: 'O controle reduz a probabilidade do evento.',
       options: { personalData: ref(cpf), subjects: ref(people), volume: ref(volume), purposes: ref(purpose), legalBasis: ref(law), sharing: ref(none), retention: ref(keep), risks: ref(risk), impacts: ref(impact), controls: ref(mfa), ...options }, ...o }),
+    /** DPIA novo: cadastra a atividade e cria o rascunho a partir dela. */
+    async draft(c: Client, name = `Atividade D${++serial}`, l: 'A' | 'B' = 'A', options: Record<string, unknown> = {}): Promise<{ id: number; activityId: number }> {
+      const a = await c.post('/inventory/activities', this.activity(await dep(h, l), { name, process: { name: 'Processo D' } }, options)), r = await c.post('/dpias', { activityId: a.body.id });
+      if (!r.body.id) throw new Error(JSON.stringify([a.body, r.body])); return { id: r.body.id as number, activityId: a.body.id as number };
+    },
+    /** DPIA novo já enviado para aprovação. */
+    async sent(c: Client, o: Record<string, unknown> = {}, options: Record<string, unknown> = {}, l: 'A' | 'B' = 'A'): Promise<number> {
+      const { id } = await this.draft(c, o.activityName as string | undefined, l), r = await c.put(`/dpias/${id}`, this.dpia({ version: 0, ...o }, options));
+      if (r.status !== 200) throw new Error(JSON.stringify(r.body)); return id;
+    },
     request: (o: Record<string, unknown> = {}) => ({ holderName: 'Titular Fictício', holderEmail: 'titular@example.com', linkId: people, natureId: nature, channelId: channel, receivedAt: '2026-12-20', description: 'Pede acesso aos dados.', ...o }),
   };
 }

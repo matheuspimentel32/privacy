@@ -38,22 +38,28 @@ export const activityInput = z.strictObject({
   dpiaNeed: z.enum(['TO_ASSESS', 'REQUIRED', 'NOT_REQUIRED']).default('TO_ASSESS'),
   options: optionMap<ActivityOptionField>(ACTIVITY_OPTION_FIELDS),
   custom: customValues,
+  /** Pedida quando a mudança para "Não requer" cancela um rascunho de DPIA. */
+  dpiaCancelReason: text(300).optional(),
   version: version.optional(),
 });
 export type ActivityInput = z.infer<typeof activityInput>;
 
 const position = z.strictObject({ p: z.number().int().min(1).max(5), i: z.number().int().min(1).max(5) });
 export const dpiaInput = z.strictObject({
-  processName: line(80), activityName: line(100), startDate: day,
+  processName: line(80), activityName: line(100), startDate: z.union([z.literal(''), day]),
   role: z.enum(['CONTROLLER', 'OPERATOR']).nullable().default(null),
   internationalTransfer: bool3.default(null), allDataNecessary: bool3.default(null),
   inherent: position.nullable(), residual: position.nullable(),
   justification: text(600),
   options: optionMap<DpiaOptionField>(DPIA_OPTION_FIELDS),
   custom: customValues,
+  /** Salva o rascunho incompleto. Sem isso, o conteúdo segue para aprovação. */
+  draft: z.boolean().default(false),
   version: version.optional(),
 });
 export type DpiaInput = z.infer<typeof dpiaInput>;
+export const dpiaCreate = z.strictObject({ activityId: id });
+export const dpiaLink = z.strictObject({ activityId: id, replaceDraft: z.boolean().default(false), version });
 export const dpiaDecision = z.strictObject({ action: z.enum(['approve', 'return']), position: position.optional(), opinion: text(600).default(''), version });
 export const reviewDecision = z.strictObject({ action: z.enum(['confirm', 'return']), note: text(300).default(''), version });
 
@@ -72,7 +78,7 @@ export const versionOnly = z.strictObject({ version });
 
 export const paging = { page: digits(z.number().int().min(1).max(10_000)).default(1), size: digits(z.number().int().min(1).max(100)).default(10) };
 const q = line(120).default('');
-export const inventoryQuery = z.strictObject({ q, status: z.enum(['pending', ...ACTIVITY_STATUS, 'EXPIRED']).optional() });
+export const inventoryQuery = z.strictObject({ q, status: z.enum(['pending', 'noDpia', ...ACTIVITY_STATUS, 'EXPIRED']).optional() });
 export const lookupQuery = z.strictObject({ dimension: z.enum(LOOKUP_DIMENSIONS), itemId: idParam.optional(), ...paging });
 export const DPIA_SORT = ['startDate', 'name', 'nature', 'inherent', 'residual', 'status', 'assessedAt'] as const;
 const levelQ = digits(z.number().int().min(1).max(5)).optional();
@@ -132,7 +138,7 @@ export const PARAMETERS = {
     requestsPerMinute: z.number().int().min(60).max(6000),
   }),
   audit: z.strictObject({ retentionYears: z.number().int().min(1).max(30), alertAttempts: z.number().int().min(3).max(20), alertHours: z.number().int().min(1).max(168) }),
-  notifications: z.strictObject({ requestDue: z.boolean(), dpiaPending: z.boolean(), returned: z.boolean(), reviewDue: z.boolean(), certificateDue: z.boolean() }),
+  notifications: z.strictObject({ requestDue: z.boolean(), dpiaPending: z.boolean(), dpiaDraft: z.boolean(), dpiaDivergence: z.boolean(), returned: z.boolean(), reviewDue: z.boolean(), certificateDue: z.boolean() }),
 } as const;
 export type ParameterKey = keyof typeof PARAMETERS;
 export type Parameters = { [K in ParameterKey]: z.infer<(typeof PARAMETERS)[K]> };
@@ -156,7 +162,7 @@ export const DEFAULT_PARAMETERS: Parameters = {
   officer: { name: '', email: '', substituteName: '', substituteEmail: '', substituteUserId: null, absenceStart: '', absenceEnd: '' },
   security: { idleMinutes: 30, absoluteMinutes: 480, revalidateMinutes: 30, reauthMinutes: 5, maxExportsPerUser: 2, exportExpiryMinutes: 15, requestsPerMinute: 600 },
   audit: { retentionYears: 5, alertAttempts: 5, alertHours: 24 },
-  notifications: { requestDue: true, dpiaPending: true, returned: true, reviewDue: true, certificateDue: true },
+  notifications: { requestDue: true, dpiaPending: true, dpiaDraft: true, dpiaDivergence: true, returned: true, reviewDue: true, certificateDue: true },
 };
 export const parameterUpdate = z.strictObject({ value: z.unknown(), version });
 

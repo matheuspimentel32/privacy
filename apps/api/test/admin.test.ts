@@ -155,12 +155,12 @@ describe('SSO pela tela', () => {
 });
 
 describe('cópia e restauração', () => {
-  const state = async () => { const { rows } = await h.owner.query("SELECT (SELECT json_agg(a ORDER BY a.id)::text FROM activity a) || (SELECT json_agg(o ORDER BY o.activity_id, o.field, o.position)::text FROM activity_option o) || (SELECT json_agg(i ORDER BY i.id)::text FROM option_item i) || (SELECT json_agg(c ORDER BY c.id)::text FROM custom_value c) AS t"); return rows[0].t as string; };
+  const state = async () => { const { rows } = await h.owner.query("SELECT (SELECT json_agg(a ORDER BY a.id)::text FROM activity a) || (SELECT json_agg(o ORDER BY o.activity_id, o.field, o.position)::text FROM activity_option o) || (SELECT json_agg(i ORDER BY i.id)::text FROM option_item i) || (SELECT json_agg(c ORDER BY c.id)::text FROM custom_value c) || (SELECT json_agg(d ORDER BY d.id)::text FROM dpia d) || (SELECT json_agg(p ORDER BY p.dpia_id, p.field, p.position)::text FROM dpia_option p) AS t"); return rows[0].t as string; };
   it('restaura o estado da cópia, guarda o anterior e não toca na trilha, perfis nem SSO', async () => {
-    await admin.put('/admin/parameters/deadlines', { version: 0, value: { reviewValidityDays: 200, reviewWarningDays: 10, dpiaValidityDays: 300 } }); await cgdp.post('/dpias', k.dpia()).expect((r) => { if (![201, 401].includes(r.status)) throw new Error(r.text); });
+    await admin.put('/admin/parameters/deadlines', { version: 0, value: { reviewValidityDays: 200, reviewWarningDays: 10, dpiaValidityDays: 300 } }); const author = await h.login('cgdp'); await k.sent(author); await k.draft(author);
     const before = await state(), copy = file(await admin.post('/admin/backup/export/full')), trail = await h.c.auditEvent.findMany({ orderBy: { id: 'asc' } }), groups = await h.c.groupRole.count();
     for (const secret of ['csrf', 'object_id', 'objectId', 'passwordHash', 'nameId', 'certificates']) expect(copy.toString()).not.toContain(secret);
-    await h.c.activity.deleteMany({}); await admin.post('/admin/lists/systems/items', item('Depois da cópia')); const p = await admin.raw('/admin/backup/preview', copy); expect(p.status).toBe(200); expect(p.body.changes.find((c: { table: string }) => c.table === 'activity').current).toBe(0);
+    await h.c.dpia.deleteMany({}); await h.c.activity.deleteMany({}); await admin.post('/admin/lists/systems/items', item('Depois da cópia')); const p = await admin.raw('/admin/backup/preview', copy); expect(p.status).toBe(200); expect(p.body.changes.find((c: { table: string }) => c.table === 'activity').current).toBe(0);
     expect((await admin.raw('/admin/backup/restore?confirmation=nao', copy)).status).toBe(422); expect((await admin.raw('/admin/backup/restore?confirmation=RESTAURAR', copy)).status).toBe(200);
     expect(await state()).toBe(before); expect(await h.c.backupSnapshot.count()).toBe(1); expect(await h.c.groupRole.count()).toBe(groups);
     const now = await h.c.auditEvent.findMany({ orderBy: { id: 'asc' }, take: trail.length }); expect(now).toEqual(trail); expect((await admin.post('/audit/verify')).body.ok).toBe(true);

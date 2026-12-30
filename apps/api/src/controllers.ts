@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Post, Put, Query, Res } from '@nestjs/common';
 import {
-  type ActivityInput, activityInput, auditQuery, bulkIds, customFieldInput, customFieldUpdate, departmentInput, type DpiaInput, dpiaDecision, dpiaInput, dpiaQuery, fieldConfigInput, fieldModule, type FieldModule, formatQuery, groupInput, guid, holderInput, idParam,
+  type ActivityInput, activityInput, auditQuery, bulkIds, customFieldInput, customFieldUpdate, departmentInput, type DpiaInput, dpiaCreate, dpiaDecision, dpiaInput, dpiaLink, dpiaQuery, fieldConfigInput, fieldModule, type FieldModule, formatQuery, groupInput, guid, holderInput, idParam,
   interactionInput, inventoryQuery, listKey, line, lookupQuery, matrixUpdate, mergeInput, metadataFetch, optionItemInput, type OptionItemInput, optionItemUpdate, PARAMETER_KEYS, type ParameterKey, parameterUpdate, paging, processInput, reorderInput, requestInput, type RequestInput,
   requestQuery, reviewDecision, roleInput, type RoleInput, siemInput, type SiemInput, ssoInput, type SsoInput, stepLabelsInput, toCsv, today, typedConfirm, versionOnly, withVersion,
 } from '@csd/shared';
@@ -132,12 +132,19 @@ export class DpiaController {
   list(@Query(zod(dpiaQuery)) q: Out<typeof dpiaQuery>) { return this.svc.list(q); }
   @Get('form') @CanView('dpia')
   async form() { return { ...(await this.options.form('dpia')), matrix: (await this.catalog.matrix()).matrix }; }
+  /* Atividades que a pessoa pode escolher para um DPIA novo ou para vincular um antigo. */
+  @Get('activities') @CanEdit('dpia')
+  activities() { return this.svc.activities(); }
   @Get(':id') @CanView('dpia')
   detail(@Id() id: number) { return this.db.seen(this.svc.detail(id), { module: 'dpia', action: 'record_viewed', entityType: 'dpia', entityId: id }); }
   @Post() @CanEdit('dpia')
-  create(@Body(zod(dpiaInput)) d: DpiaInput, @Headers('idempotency-key') key?: string) { return this.svc.create(d, key); }
+  create(@Body(zod(dpiaCreate)) d: Out<typeof dpiaCreate>, @Headers('idempotency-key') key?: string) { return this.svc.create(d.activityId, key); }
   @Put(':id') @CanEdit('dpia')
   update(@Id() id: number, @Body(zod(dpiaInput)) d: DpiaInput) { return this.svc.update(id, d); }
+  @Post(':id/refresh') @HttpCode(200) @CanEdit('dpia')
+  refresh(@Id() id: number, @Body(zod(versionOnly)) d: Out<typeof versionOnly>) { return this.svc.refresh(id, d.version); }
+  @Post(':id/link') @HttpCode(200) @CanEdit('dpia')
+  link(@Id() id: number, @Body(zod(dpiaLink)) d: Out<typeof dpiaLink>) { return this.svc.link(id, d); }
   @Post(':id/decision') @HttpCode(200) @CanDo('dpia', 'approveDpia')
   decide(@Id() id: number, @Body(zod(dpiaDecision)) d: Out<typeof dpiaDecision>) { return this.svc.decide(id, d, recentAuth); }
 }

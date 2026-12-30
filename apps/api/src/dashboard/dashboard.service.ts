@@ -6,6 +6,7 @@ import { actor } from '../core/context.js';
 import { Db } from '../core/db.js';
 import { Params } from '../core/params.js';
 import { DpiaService, substituteOff } from '../dpia/dpia.service.js';
+import { dpiaIn } from '../dpia/link.js';
 import { InventoryReader } from '../inventory/reader.js';
 import { protocol, RequestsService } from '../requests/requests.service.js';
 
@@ -21,11 +22,11 @@ export class DashboardService {
   /** Cada bloco só aparece para quem consulta o módulo de origem. */
   async summary() {
     const { access } = actor(), l = access.levels, scope = access.view.inventory;
-    const [requests, inventory, dpia, top] = await Promise.all([
+    const [requests, inventory, dpia, top, withoutDpia] = await Promise.all([
       l.requests ? this.requests.stats() : null, l.inventory ? this.inventory(scope) : null, l.dpia ? this.dpias.stats() : null,
-      l.lookup && l.inventory ? this.reader.items(scope, ['personalData', 'systems']) : null,
+      l.lookup && l.inventory ? this.reader.items(scope, ['personalData', 'systems']) : null, l.dpia && l.inventory ? this.reader.withoutDpia(scope) : null,
     ]);
-    return { requests, inventory, dpia, rankings: top ? { personalData: top.personalData!.slice(0, 5), systems: top.systems!.slice(0, 5) } : null };
+    return { requests, inventory, dpia: dpia && { ...dpia, withoutDpia }, rankings: top ? { personalData: top.personalData!.slice(0, 5), systems: top.systems!.slice(0, 5) } : null };
   }
   private async inventory(scope: Scope) {
     const legit = await this.db.client.optionItem.findUnique({ where: { marker: 'legitimateInterest' }, select: { id: true } });
@@ -43,11 +44,14 @@ export class DashboardService {
         const d = daysBetween(now, toDay(r.dueDate)); add('requestDue', r.id, toDay(r.dueDate) + (d < 0 ? 'v' : ''), `/titulares/${r.id}`, { protocol: protocol(r.id), days: Math.abs(d) }, d < 0 ? 'late' : '');
       }
     }
-    const ds = access.view.dpia, dpiaWhere = ds === 'all' ? {} : { departmentId: { in: ds } };
-    if (on.dpiaPending && access.caps.approveDpia && access.levels.dpia && !substituteOff(await this.params.get('officer'), userId)) for (const d of await c.dpia.findMany({ where: { ...dpiaWhere, current: true, status: 'PENDING', OR: [{ submittedBy: null }, { submittedBy: { not: userId } }] }, orderBy: { submittedAt: 'asc' }, take: 100 })) add('dpiaPending', d.id, d.version, `/dpias/${d.id}`, { name: d.activityName });
+    const seen = dpiaIn(access.view.dpia), decides = access.caps.approveDpia && access.levels.dpia && !substituteOff(await this.params.get('officer'), userId);
+    if (on.dpiaPending && decides) for (const d of await c.dpia.findMany({ where: { AND: [seen], current: true, status: 'PENDING', OR: [{ submittedBy: null }, { submittedBy: { not: userId } }] }, orderBy: { submittedAt: 'asc' }, take: 100 })) add('dpiaPending', d.id, d.version, `/dpias/${d.id}`, { name: d.activityName });
+    // A atividade passou a "Não requer", mas o DPIA já tinha sido enviado ou aprovado.
+    if (on.dpiaDivergence && decides) for (const d of await c.dpia.findMany({ where: { AND: [seen], current: true, status: { in: ['PENDING', 'RETURNED', 'APPROVED'] }, activity: { dpiaNeed: 'NOT_REQUIRED' } }, orderBy: { id: 'desc' }, take: 100 })) add('dpiaDivergence', d.id, d.version, `/dpias/${d.id}`, { name: d.activityName });
+    if (on.dpiaDraft && access.levels.dpia && userId) for (const d of await c.dpia.findMany({ where: { AND: [seen], current: true, status: 'DRAFT', createdBy: userId }, orderBy: { id: 'desc' }, take: 100 })) add('dpiaDraft', d.id, '', `/dpias/${d.id}`, { name: d.activityName });
     // A devolução avisa quem fez o envio. Se essa pessoa saiu do sistema, avisa quem pode corrigir.
     const active = new Set((on.returned ? await c.appUser.findMany({ where: { active: true, deletedAt: null }, select: { id: true } }) : []).map((u) => u.id)), mine = (author: number | null) => author === userId || author === null || !active.has(author);
-    if (on.returned && access.levels.dpia === 2) for (const d of (await c.dpia.findMany({ where: { ...(access.edit.dpia === 'all' ? {} : { departmentId: { in: access.edit.dpia } }), current: true, status: 'RETURNED', OR: [{ submittedBy: null }, { submittedBy: userId }, { submittedBy: { notIn: [...active] } }] }, take: 100 }))) add('returned', `d${d.id}`, d.version, `/dpias/${d.id}`, { name: d.activityName }, 'dpia');
+    if (on.returned && access.levels.dpia === 2) for (const d of (await c.dpia.findMany({ where: { AND: [dpiaIn(access.edit.dpia)], current: true, status: 'RETURNED', OR: [{ submittedBy: null }, { submittedBy: userId }, { submittedBy: { notIn: [...active] } }] }, take: 100 }))) add('returned', `d${d.id}`, d.version, `/dpias/${d.id}`, { name: d.activityName }, 'dpia');
     if (access.levels.inventory === 2) {
       const { reviewWarningDays } = await this.params.get('deadlines');
       for (const a of await this.reader.due(access.edit.inventory)) {

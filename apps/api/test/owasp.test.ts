@@ -9,7 +9,7 @@ import { type CodeRoute, codeRoutes, fill } from './routes.js';
 let h: Harness, k: Awaited<ReturnType<typeof kit>>, admin: Client, dpo: Client; const ids: Record<string, number> = {};
 beforeAll(async () => {
   h = await createHarness(); k = await kit(h); admin = await h.login('admin', { reauth: true }); dpo = await h.login('encarregado', { reauth: true });
-  ids.activities = (await dpo.post('/inventory/activities', k.activity(await dep(h, 'A')))).body.id; ids.dpias = (await dpo.post('/dpias', k.dpia())).body.id; ids.requests = (await dpo.post('/requests', k.request())).body.id;
+  ids.activities = (await dpo.post('/inventory/activities', k.activity(await dep(h, 'A')))).body.id; ids.dpias = await k.sent(dpo); ids.requests = (await dpo.post('/requests', k.request())).body.id;
 });
 afterAll(() => h.close());
 const label = (r: CodeRoute, x = '') => `${r.method.toUpperCase()} ${r.path} ${x}`, open = (r: CodeRoute) => r.rule?.kind === 'public';
@@ -87,7 +87,7 @@ describe('A07: sessão', () => {
 });
 
 describe('A06, A08 e A10: regra, integridade e falha', () => {
-  it('a mesma decisão enviada duas vezes ao mesmo tempo vale uma vez', async () => { const other = await h.login('cgdp'), id = (await other.post('/dpias', k.dpia({ activityName: 'Atividade E' }))).body.id as number, v = (await dpo.get(`/dpias/${id}`)).body.version as number; const r = await Promise.all(Array.from({ length: 4 }, () => dpo.post(`/dpias/${id}/decision`, { decision: 'APPROVE', version: v }))); const ok = r.filter((x) => x.status === 200).length; expect(ok).toBeLessThanOrEqual(1); expect(r.every((x) => x.status < 500)).toBe(true); });
+  it('a mesma decisão enviada duas vezes ao mesmo tempo vale uma vez', async () => { const other = await h.login('cgdp'), id = await k.sent(other, { activityName: 'Atividade E' }), v = (await dpo.get(`/dpias/${id}`)).body.version as number; const r = await Promise.all(Array.from({ length: 4 }, () => dpo.post(`/dpias/${id}/decision`, { decision: 'APPROVE', version: v }))); const ok = r.filter((x) => x.status === 200).length; expect(ok).toBeLessThanOrEqual(1); expect(r.every((x) => x.status < 500)).toBe(true); });
   it('banco fora do ar: nada é liberado e nada interno aparece', async () => {
     const real = h.c.session.findUnique; Object.defineProperty(h.c.session, 'findUnique', { configurable: true, value: async () => { throw new Error('connect ECONNREFUSED 10.0.0.1:5432'); } }); let x: Response | undefined; try { x = await dpo.get('/dpias'); } finally { Object.defineProperty(h.c.session, 'findUnique', { configurable: true, value: real }); }
     expect(x!.status).toBe(500); expect(Object.keys(x!.body).sort()).toEqual(['code', 'requestId']); expect(x!.text).not.toMatch(LEAK);

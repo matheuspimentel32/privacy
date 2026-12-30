@@ -21,7 +21,7 @@ export const SCREENS: Screen[] = [
   { route: '/inventario/:id/editar', url: '/inventario/1/editar', name: 'Edição da atividade', user: 'colaborador-a', other: 'colaborador-b', api: '/inventory/activities/1', action: ['PUT', '/inventory/activities/1', 'auditoria'] },
   { route: '/consulta', url: '/consulta', name: 'Consulta de Dados', user: 'cgdp', other: null, api: '/lookup', action: ['POST', '/lookup/export/csv?dimension=systems', 'colaborador-a'] },
   { route: '/dpias', url: '/dpias', name: 'DPIAs', user: 'cgdp', other: null, api: '/dpias', action: ['POST', '/dpias', 'auditoria'] },
-  { route: '/dpias/novo', url: '/dpias/novo', name: 'Novo DPIA', user: 'cgdp', other: 'auditoria', api: '/dpias/form', action: ['POST', '/dpias', 'auditoria'] },
+  { route: '/dpias/novo', url: '/dpias/novo', name: 'Novo DPIA', user: 'cgdp', other: 'auditoria', api: '/dpias/activities', action: ['POST', '/dpias', 'auditoria'] },
   { route: '/dpias/:id', url: '/dpias/1', name: 'DPIA', user: 'encarregado', other: 'colaborador-b', api: '/dpias/1', action: ['POST', '/dpias/1/decision', 'cgdp'] },
   { route: '/dpias/:id/editar', url: '/dpias/1/editar', name: 'Edição do DPIA', user: 'cgdp', other: 'colaborador-b', api: '/dpias/1', action: ['PUT', '/dpias/1', 'auditoria'] },
   { route: '/titulares', url: '/titulares', name: 'Titulares', user: 'encarregado', other: 'colaborador-a', api: '/requests', action: ['POST', '/requests', 'cgdp'] },

@@ -12,7 +12,7 @@ const CONFIG = ['optionList', 'optionItem', 'customField', 'fieldConfig', 'stepL
 const RECORDS = ['department', 'process', 'activity', 'activityOption', 'activityReview', 'dpia', 'dpiaOption', 'dpiaDecision', 'subjectRequest', 'subjectInteraction', 'customValue'] as const;
 type Table = (typeof CONFIG)[number] | (typeof RECORDS)[number];
 /** Muda quando a estrutura das tabelas copiadas muda. A cópia de outra versão é recusada. */
-const VERSION = 2;
+const VERSION = 3;
 interface Backup { format: 'csd-privacy'; version: number; kind: 'full' | 'config'; createdAt: string; author: number | null; data: Partial<Record<Table, Rows>>; keyId: string; hmac: string }
 interface Delegate { findMany(a?: unknown): Promise<Rows>; createMany(a: { data: Rows; skipDuplicates?: boolean }): Promise<unknown>; deleteMany(): Promise<unknown>; count(): Promise<number> }
 const table = (tx: Tx, t: Table): Delegate => tx[t] as unknown as Delegate;

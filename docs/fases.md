@@ -13,14 +13,14 @@ Situação em 28/12/2026. As fases foram feitas em sequência, sem parada, por d
 | 6. Titulares | Protocolo, prazos, interações, modelo de resposta | Encarregado, em Titulares |
 | 7. Painel, avisos e cópia | Indicadores, avisos, cópia assinada e restauração | Painel; Administração, Cópia e restauração |
 | 8. Endurecimento | Testes de tela, prova das travas, revisão de segurança, Terraform, documentação | `make check`, `make e2e`, `npm run test:guards` |
-| Acréscimos | Logotipo e símbolo pela tela, trilha conforme a OWASP, OWASP Top 10 em cada tela, contato do titular, ciclo de revisão, envio ao SIEM, textos com a redação da LGPD, visual no molde do PMO-SI, root como conta de emergência | Administração, Identidade visual; [trilha.md](trilha.md); [owasp-por-tela.md](owasp-por-tela.md) |
+| Acréscimos | Logotipo e símbolo pela tela, trilha conforme a OWASP, OWASP Top 10 em cada tela, contato do titular, ciclo de revisão, envio ao SIEM, textos com a redação da LGPD, visual no molde do PMO-SI, root como conta de emergência, DPIA ligado ao inventário ([ADR 0019](adr/0019-dpia-ligado-ao-inventario.md)) | Administração, Identidade visual; [trilha.md](trilha.md); [owasp-por-tela.md](owasp-por-tela.md) |
 
 ## Testado
 
-- 382 testes automáticos: 314 da API com PostgreSQL real, 61 das regras e textos, com cada definição comparada à LGPD, e 7 da tela. Cobertura da API: 94% das linhas e 80% dos desvios.
-- 48 testes no navegador: instalação pela root, jornada completa dos módulos, OWASP Top 10 nas 27 telas e todas as telas em 390, 768, 1366 e 1920 px, com verificação automática de acessibilidade.
-- 79 travas de segurança desligadas uma a uma, todas acusadas por algum teste.
-- Ida e volta das migrations `0003` a `0007` em cópia temporária, com contagem por tabela igual.
+- 407 testes automáticos: 339 da API com PostgreSQL real, 61 das regras e textos, com cada definição comparada à LGPD, e 7 da tela. Cobertura da API: 94% das linhas e 80% dos desvios.
+- 53 testes no navegador: instalação pela root, jornada completa dos módulos, OWASP Top 10 nas 27 telas e todas as telas em 390, 768, 1366 e 1920 px, com verificação automática de acessibilidade.
+- 95 travas de segurança desligadas uma a uma, todas acusadas por algum teste.
+- Ida e volta das migrations `0003` a `0007` e da `0010` em cópia temporária, com contagem por tabela igual.
 - Envio ao SIEM com servidores TLS e HTTPS locais: entrega, ordem, queda, retomada e certificado recusado.
 - Cópia diária da trilha no armazenamento local, com exclusão recusada.
 - Imagens sem root, com disco só de leitura e sem privilégios. Terraform com `validate`.

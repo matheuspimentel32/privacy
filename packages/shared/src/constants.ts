@@ -78,7 +78,9 @@ export const DPIA_OPTION_FIELDS = [
 ] as const;
 export type DpiaOptionField = (typeof DPIA_OPTION_FIELDS)[number];
 /** Campos do DPIA que aceitam um único item. */
-export const DPIA_SINGLE_FIELDS: readonly DpiaOptionField[] = ['volume', 'legalBasis', 'retention'];
+export const DPIA_SINGLE_FIELDS: readonly DpiaOptionField[] = ['volume', 'retention'];
+/** Campos do DPIA que só aceitam item da lista, sem sugestão. */
+export const DPIA_LISTED_FIELDS: readonly DpiaOptionField[] = ['volume', 'legalBasis', 'retention'];
 
 export const listOfField = (module: FieldModule, key: string): ListKey | undefined => FIELDS[module].find((x) => x.key === key)?.list;
 
@@ -86,8 +88,10 @@ export const ACTIVITY_STATUS = ['PENDING', 'REVIEWED', 'RETURNED'] as const;
 export type ActivityStatus = (typeof ACTIVITY_STATUS)[number];
 /** Situação exibida: a vencida é calculada pela data da revisão. */
 export type ActivityDisplayStatus = ActivityStatus | 'EXPIRED';
-export const DPIA_STATUS = ['PENDING', 'APPROVED', 'RETURNED'] as const;
+export const DPIA_STATUS = ['DRAFT', 'PENDING', 'APPROVED', 'RETURNED', 'CANCELED'] as const;
 export type DpiaStatus = (typeof DPIA_STATUS)[number];
+/** Dias sem alteração para o rascunho de DPIA aparecer como parado. */
+export const DRAFT_STALLED_DAYS = 15;
 export const REQUEST_STATUS = ['RECEIVED', 'IN_ANALYSIS', 'ANSWERED', 'CLOSED'] as const;
 export type RequestStatus = (typeof REQUEST_STATUS)[number];
 export const OPEN_REQUEST_STATUS: readonly RequestStatus[] = ['RECEIVED', 'IN_ANALYSIS'];
@@ -105,7 +109,7 @@ export const LOOKUP: Record<LookupDimension, { summaries: ActivityOptionField[];
   sharing: { summaries: ['personalData', 'sensitiveData'], columns: ['personalData', 'sensitiveData', 'legalBases'] },
 };
 
-export const NOTIFICATION_TYPES = ['requestDue', 'dpiaPending', 'returned', 'reviewDue', 'certificateDue', 'rootUsed', 'auditChain', 'securityAlert', 'siemFailed'] as const;
+export const NOTIFICATION_TYPES = ['requestDue', 'dpiaPending', 'dpiaDraft', 'dpiaDivergence', 'returned', 'reviewDue', 'certificateDue', 'rootUsed', 'auditChain', 'securityAlert', 'siemFailed'] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export const SIEM_FORMATS = ['LEEF', 'CEF', 'JSON'] as const;

@@ -216,6 +216,7 @@ model Activity {
   process        Process          @relation(fields: [processId], references: [id])
   options        ActivityOption[]
   reviews        ActivityReview[]
+  dpias          Dpia[]
 
   @@unique([processId, nameKey])
   @@index([status])
@@ -295,31 +296,38 @@ model Dpia {
   current               Boolean        @default(true)
   processName           String         @map("process_name")
   activityName          String         @map("activity_name")
-  startDate             DateTime       @map("start_date") @db.Date
-  /// Departamento de quem cadastrou (P8).
+  /// Início, riscos e envio só ficam vazios no rascunho.
+  startDate             DateTime?      @map("start_date") @db.Date
+  /// Atividade de origem. Vazia nos DPIAs anteriores ao vínculo.
+  activityId            Int?           @map("activity_id")
+  /// O que foi copiado da atividade, em JSON. Mostra o que mudou nela depois.
+  source                String?
+  /// Só para o DPIA sem vínculo: o ligado segue o departamento da atividade.
   departmentId          Int?           @map("department_id")
   role                  String?
   internationalTransfer Boolean?       @map("international_transfer")
   allDataNecessary      Boolean?       @map("all_data_necessary")
-  inherentP             Int            @map("inherent_p")
-  inherentI             Int            @map("inherent_i")
-  residualP             Int            @map("residual_p")
-  residualI             Int            @map("residual_i")
+  inherentP             Int?           @map("inherent_p")
+  inherentI             Int?           @map("inherent_i")
+  residualP             Int?           @map("residual_p")
+  residualI             Int?           @map("residual_i")
   justification         String
   status                String         @default("PENDING")
   submittedBy           Int?           @map("submitted_by")
-  submittedAt           DateTime       @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  submittedAt           DateTime?      @map("submitted_at") @db.Timestamptz(3)
   approvedAt            DateTime?      @map("approved_at") @db.Timestamptz(3)
   version               Int            @default(0)
   createdBy             Int?           @map("created_by")
   createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   department            Department?    @relation(fields: [departmentId], references: [id])
+  activity              Activity?      @relation(fields: [activityId], references: [id], onDelete: Restrict)
   options               DpiaOption[]
   decisions             DpiaDecision[]
 
   @@unique([seriesId, revision])
   @@index([current, status])
+  @@index([activityId])
   @@map("dpia")
 }
 
@@ -340,7 +348,7 @@ model DpiaOption {
 model DpiaDecision {
   id            Int                @id @default(autoincrement())
   dpiaId        Int                @map("dpia_id")
-  /// SUBMITTED, APPROVED, ADJUSTED ou RETURNED.
+  /// CREATED, LINKED, SUBMITTED, APPROVED, ADJUSTED, RETURNED, CANCELED ou REPLACED.
   decision      String
   opinion       String             @default("")
   actorId       Int?               @map("actor_id")

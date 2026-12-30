@@ -34,8 +34,9 @@ export class ImportService {
 
   private async plan(raw: unknown, tx: Tx): Promise<{ preview: Preview; plans: Plan[] }> {
     const { head, rows } = readCsv(raw, ['Departamento', 'Processo', 'Atividade']), { access } = actor(), scope = access.edit.inventory;
-    const [deps, procs, existing, items, cfg] = await Promise.all([
+    const [deps, procs, existing, items, cfg, drafts] = await Promise.all([
       tx.department.findMany(), tx.process.findMany(), this.reader.load(access.view.inventory, {}, tx), tx.optionItem.findMany({ where: { active: true } }), this.options.formConfig('inventory', tx),
+      tx.dpia.findMany({ where: { current: true, status: 'DRAFT' }, select: { activityId: true } }).then((l) => new Set(l.map((d) => d.activityId))),
     ]);
     const custom = await this.options.customOf('activity', existing.map((a) => a.id), tx), activeCustom = cfg.custom.filter((c) => c.active);
     const byList = new Map<string, Map<string, { id: number; name: string; status: string }>>();
@@ -78,6 +79,8 @@ export class ImportService {
       const YN = { yes: 'Sim', no: 'Não' };
       if (!pick('Papel', ROLE, (x) => { input.role = x; }) || !pick('DPIA', DPIA_NEED, (x) => { input.dpiaNeed = x; }) || !pick('Descarte', YN, (x) => { input.disposal = x === 'yes'; })
         || !pick('Criptografia', YN, (x) => { input.encryption = x === 'yes'; }) || !pick('Essencial', YN, (x) => { input.essential = x === 'yes'; })) return;
+      // Cancelar o rascunho pede justificativa, que o arquivo não tem: a mudança é feita pela tela.
+      if (current && input.dpiaNeed === 'NOT_REQUIRED' && drafts.has(current.id)) return bad('DPIA_DRAFT_OPEN', 'DPIA');
       const news: { list: string; name: string }[] = [];
       for (const [c, f] of Object.entries(MULTI) as [string, ActivityOptionField][]) {
         const cell = v(c); if (!cell) continue;

@@ -88,7 +88,7 @@ describe('recusas', () => {
 
 describe('leitura e saída de dados', () => {
   it('abrir atividade, DPIA e solicitação, e consultar, deixam registro', async () => {
-    const act = (await cgdp.post('/inventory/activities', k.activity(await dep(h, 'A'), { name: 'Atividade lida' }))).body.id as number, dpia = (await cgdp.post('/dpias', k.dpia())).body.id as number, req = (await dpo.post('/requests', k.request())).body.id as number;
+    const act = (await cgdp.post('/inventory/activities', k.activity(await dep(h, 'A'), { name: 'Atividade lida' }))).body.id as number, dpia = await k.sent(cgdp), req = (await dpo.post('/requests', k.request())).body.id as number;
     for (const [u, entityType, id] of [[`/inventory/activities/${act}`, 'activity', act], [`/dpias/${dpia}`, 'dpia', dpia], [`/requests/${req}`, 'subject_request', req]] as const) { const l = await during(() => dpo.get(u)); expect(l).toHaveLength(1); expect(l[0]).toMatchObject({ action: 'record_viewed', entityType, entityId: String(id), actorUserId: dpo.userId }); }
     const [l] = await during(() => dpo.get(`/lookup?dimension=systems&itemId=${k.ids.sysA}`)); expect(l).toMatchObject({ action: 'lookup_viewed', after: { dimension: 'systems', itemId: k.ids.sysA } });
   });

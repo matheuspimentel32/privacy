@@ -4,7 +4,7 @@ import { MODULES } from '@csd/shared';
 import { AuditService } from '../src/admin/audit.service.js';
 import { buckets, type Rule } from '../src/auth/guard.js';
 import { loadEnv } from '../src/core/env.js';
-import { type Client, createHarness, type Harness, kit, type Login } from './harness.js';
+import { type Client, createHarness, dep, type Harness, kit, type Login } from './harness.js';
 import { codeRoutes, fill } from './routes.js';
 
 let h: Harness, k: Awaited<ReturnType<typeof kit>>; const who = {} as Record<Login, Client>;
@@ -51,12 +51,13 @@ describe('trilha', () => {
   });
   it('gravações simultâneas mantêm a cadeia', async () => { await Promise.all(Array.from({ length: 25 }, () => who.cgdp.post('/requests'))); expect((await h.service(AuditService).verify()).ok).toBe(true); });
   it('se a trilha falhar, a ação não é concluída', async () => {
+    const activityId = (await who.cgdp.post('/inventory/activities', k.activity(await dep(h, 'A'), { name: 'Sem trilha' }))).body.id as number;
     await h.owner.query("CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'x'; END $$"); await h.owner.query('CREATE TRIGGER t BEFORE INSERT ON audit_event FOR EACH ROW EXECUTE FUNCTION f()');
-    const n = await h.c.dpia.count(), r = await who.cgdp.post('/dpias', k.dpia()); await h.owner.query('DROP TRIGGER t ON audit_event'); expect(r.status).toBe(500); expect(await h.c.dpia.count()).toBe(n);
+    const n = await h.c.dpia.count(), r = await who.cgdp.post('/dpias', { activityId }); await h.owner.query('DROP TRIGGER t ON audit_event'); expect(r.status).toBe(500); expect(await h.c.dpia.count()).toBe(n);
     expect(JSON.stringify(r.body)).not.toMatch(/RAISE|audit_event|prisma/i); expect(Object.keys(r.body).sort()).toEqual(['code', 'requestId']);
   });
   it('não guarda texto livre, nome, e-mail nem token', async () => {
-    const mark = 'TEXTO-LIVRE-UNICO'; await who.cgdp.post('/dpias', k.dpia({ justification: `${mark} com mais de vinte caracteres` })); await who.encarregado.post('/requests', k.request({ description: mark, holderReference: mark, evidenceRef: mark }));
+    const mark = 'TEXTO-LIVRE-UNICO'; await k.sent(who.cgdp!, { justification: `${mark} com mais de vinte caracteres` }); await who.encarregado.post('/requests', k.request({ description: mark, holderReference: mark, evidenceRef: mark }));
     const { rows } = await h.owner.query("SELECT string_agg(a::text, ' ') t FROM audit_event a"); for (const s of [mark, 'Pessoa do CGDP', '@example.com', who.cgdp.csrf]) expect(rows[0].t).not.toContain(s); expect(rows[0].t).toContain('dpia_created');
   });
   it('consultar a trilha também gera evento, e os filtros funcionam', async () => {
@@ -75,7 +76,7 @@ describe('entrada maliciosa', () => {
     expect((await who.encarregado.post('/requests', k.request({ __proto__: null, isAdmin: true }))).status).toBe(422); expect((await request(h.http).post('/api/requests').set('Cookie', who.encarregado.cookie).set('X-CSRF-Token', who.encarregado.csrf).set('Content-Type', 'application/json').send('{"a":')).status).toBe(400);
     expect((await who.encarregado.post('/requests', { x: 'x'.repeat(1_100_000) })).status).toBe(413);
   });
-  it('token CSRF de outra pessoa não serve', async () => expect((await h.client(who.cgdp.cookie, who.admin.csrf).post('/dpias', k.dpia())).body.code).toBe('CSRF'));
+  it('token CSRF de outra pessoa não serve', async () => expect((await h.client(who.cgdp.cookie, who.admin.csrf).post('/dpias', { activityId: 1 })).body.code).toBe('CSRF'));
   it('limita o excesso de requisições', async () => { const r = []; for (let i = 0; i < 65; i++) r.push((await request(h.http).post('/api/auth/saml/acs').type('form').send({})).status); expect(r).toContain(429); });
   it('cabeçalhos de segurança', async () => {
     const r = await request(h.http).get('/api/health'), x = r.headers; expect(x['content-security-policy']).toContain("default-src 'none'"); expect(x['content-security-policy']).not.toContain('unsafe'); expect(x['strict-transport-security']).toBeTruthy(); expect(x['x-frame-options']).toBe('DENY'); expect(x['referrer-policy']).toBe('no-referrer'); expect(x['permissions-policy']).toBeTruthy(); expect(x['x-powered-by']).toBeUndefined(); expect(x['access-control-allow-origin']).toBeUndefined(); expect(x['cache-control']).toBe('no-store');

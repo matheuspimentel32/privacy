@@ -84,20 +84,52 @@ test('consulta responde onde o dado está', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'CONTROLE FICTÍCIO' })).toBeVisible();
 });
 
+test('atividade que requer DPIA cria o rascunho ligado, que pode ser salvo incompleto', async ({ page }) => {
+  await login(page, 'cgdp', '/inventario/nova');
+  await page.getByLabel(/^Dono do processo/).selectOption({ label: 'Departamento A' }); await choose(page, 'Processo', 'processo fictício');
+  await page.getByLabel(/^Nome da atividade/).fill('ponto fictício'); await page.getByLabel(/^Descrição/).fill('Registro de ponto.');
+  await choose(page, 'Dados pessoais', 'Nome completo'); await choose(page, 'Categoria de titulares', 'Criança dependente');
+  await page.getByRole('button', { name: 'Avançar' }).click(); await page.getByRole('radio', { name: /^Controlador/ }).check(); await choose(page, 'Finalidade', 'Controle de acesso'); await yes(page, /essenciais/); await choose(page, 'Base legal', 'Interesse legítimo');
+  await page.getByRole('button', { name: /^5\. / }).click(); await choose(page, 'Prazo de retenção', '5 anos'); await page.getByRole('radio', { name: 'Requer DPIA' }).check();
+  await page.getByRole('button', { name: 'Salvar atividade' }).click(); await expect(page.getByText('O rascunho do DPIA foi criado.')).toBeVisible();
+  await expect(page.getByText('Rascunho', { exact: true })).toBeVisible(); await page.getByRole('link', { name: 'Abrir DPIA' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'PONTO FICTÍCIO' })).toBeVisible(); await expect(page.getByText('Interesse legítimo')).toBeVisible(); await expect(page.getByText('5 anos')).toBeVisible();
+  await accessible(page, 'rascunho'); await fits(page, 'rascunho');
+  await page.getByRole('link', { name: 'Preencher' }).click(); await page.getByLabel(/^Início do tratamento/).fill('2026-01-10');
+  await page.getByRole('button', { name: /^7\. / }).click(); await expect(page.getByText('Para enviar, falta preencher:')).toBeVisible(); await expect(page.getByRole('button', { name: 'Enviar para aprovação' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Salvar rascunho' }).click(); await expect(page.getByText('Rascunho salvo.')).toBeVisible(); await expect(page.getByText('10/01/2026')).toBeVisible();
+});
+
+test('atividade muda: o rascunho mostra a diferença e se atualiza; "Não requer" pede justificativa', async ({ page }) => {
+  await login(page, 'cgdp', '/dpias'); await page.getByRole('link', { name: 'PONTO FICTÍCIO' }).click(); await page.getByRole('link', { name: 'PONTO FICTÍCIO' }).click();
+  await page.getByRole('button', { name: 'Editar', exact: true }).click(); await page.getByRole('button', { name: /^5\. / }).click(); await choose(page, 'Controles de segurança', 'Cópia de segurança');
+  await page.getByRole('radio', { name: 'Não requer' }).check(); await page.getByRole('button', { name: 'Salvar atividade' }).click();
+  const ask = page.getByRole('dialog', { name: 'Cancelar o rascunho do DPIA' }); await expect(ask.getByRole('button', { name: 'Salvar e cancelar o rascunho' })).toBeDisabled(); await accessible(page, 'cancelar rascunho'); await ask.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await page.getByRole('radio', { name: 'Requer DPIA' }).check(); await page.getByRole('button', { name: 'Salvar atividade' }).click(); await page.getByRole('link', { name: 'Abrir DPIA' }).click();
+  await expect(page.getByText('Controles implementados.')).toBeVisible(); await page.getByRole('button', { name: 'Atualizar com os dados do inventário' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Atualizar com os dados do inventário' }).click(); await expect(page.getByText('Rascunho atualizado com o inventário.')).toBeVisible(); await expect(page.getByText('Campos diferentes:')).toHaveCount(0);
+});
+
+test('Novo DPIA começa pela escolha da atividade', async ({ page }) => {
+  await login(page, 'cgdp', '/dpias/novo'); const go = page.getByRole('button', { name: 'Criar rascunho' }); await expect(go).toBeDisabled();
+  await page.getByRole('combobox', { name: 'Atividade do inventário' }).fill('ponto'); await expect(page.getByRole('option', { name: 'Nenhuma opção encontrada.' })).toBeVisible();
+  await accessible(page, 'novo DPIA'); await fits(page, 'novo DPIA'); await choose(page, 'Atividade do inventário', 'CONTROLE FICTÍCIO'); await go.click(); await expect(page).toHaveURL(/dpias\/\d+\/editar/);
+  await expect(page.getByLabel(/^Atividade/)).toHaveValue('CONTROLE FICTÍCIO'); await expect(page.getByLabel(/^Atividade/)).toBeDisabled();
+});
+
 test('DPIA: sete etapas, regras da base legal e do risco residual', async ({ page }) => {
-  await login(page, 'cgdp', '/dpias/novo');
-  const next = page.getByRole('button', { name: 'Avançar' }); await expect(next).toBeDisabled();
-  await page.getByLabel(/^Processo/).fill('processo fictício'); await page.getByLabel(/^Atividade/).fill('ponto fictício'); await page.getByLabel(/^Início do tratamento/).fill('2026-01-10'); await next.click();
-  await choose(page, 'Dados pessoais', 'Nome completo'); await choose(page, 'Categoria de titulares', 'Criança dependente'); await choose(page, 'Quantidade de titulares', 'Até 100'); await expect(page.getByText('art. 14')).toBeVisible(); await next.click();
-  await page.getByRole('radio', { name: /^Controlador/ }).check(); await choose(page, 'Finalidade', 'Controle de acesso'); await next.click();
-  await choose(page, 'Base legal', 'Interesse legítimo'); await choose(page, 'Compartilhado com', 'Fornecedor fictício', 'Sem compartilhamento');
+  await login(page, 'cgdp', '/dpias'); await page.getByRole('row', { name: /PONTO FICTÍCIO/ }).getByRole('link', { name: 'Preencher' }).click();
+  const next = page.getByRole('button', { name: 'Avançar' }); await expect(page.getByLabel(/^Início do tratamento/)).toHaveValue('2026-01-10'); await next.click();
+  await choose(page, 'Quantidade de titulares', 'Até 100'); await expect(page.getByText('art. 14')).toBeVisible(); await next.click();
+  await next.click();
+  await expect(page.getByRole('button', { name: 'Remover Interesse legítimo' })).toBeVisible(); await choose(page, 'Compartilhado com', 'Fornecedor fictício', 'Sem compartilhamento');
   await expect(page.getByRole('button', { name: 'Remover Fornecedor fictício' })).toHaveCount(0);
-  await choose(page, 'Prazo de retenção', '5 anos'); await yes(page, /transferência internacional/, 'Não'); await yes(page, /são necessários/);
+  await expect(page.getByRole('button', { name: 'Remover 5 anos' })).toBeVisible(); await yes(page, /transferência internacional/, 'Não'); await yes(page, /são necessários/);
   // Dado sensível torna a base incompatível, e o campo é limpo.
   await page.getByRole('button', { name: /^2\. / }).click(); await choose(page, 'Dados pessoais sensíveis', 'Biometria'); await next.click(); await next.click();
-  await expect(page.getByRole('button', { name: 'Remover Interesse legítimo' })).toHaveCount(0); await expect(next).toBeDisabled(); await choose(page, 'Base legal', 'Obrigação legal'); await next.click();
+  await expect(page.getByRole('button', { name: 'Remover Interesse legítimo' })).toHaveCount(0); await choose(page, 'Base legal', 'Obrigação legal'); await next.click();
   await choose(page, 'Riscos', 'Acesso indevido'); await choose(page, 'Impactos aos titulares', 'Constrangimento'); await page.getByRole('button', { name: /^Impacto Perdas Graves, probabilidade Eventual/ }).click(); await next.click();
-  await next.click();
+  await page.getByRole('button', { name: 'Remover Cópia de segurança' }).click(); await next.click();
   await expect(page.getByRole('button', { name: /^Impacto Perdas Pequenas, probabilidade Raro:/ })).toBeDisabled();
   await page.getByRole('button', { name: 'Voltar', exact: true }).click(); await choose(page, 'Controles implementados', 'Controle de senha'); await next.click();
   await expect(page.getByRole('button', { name: /^Impacto Perdas Gravíssimas, probabilidade Raro:/ })).toBeDisabled();

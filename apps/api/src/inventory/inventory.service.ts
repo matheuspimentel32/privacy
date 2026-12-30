@@ -6,9 +6,12 @@ import { type AuditInput, diff } from '../core/audit.js';
 import { actor } from '../core/context.js';
 import { Db, mustChange, type Tx } from '../core/db.js';
 import { AppError, invalid, notFound, refuse } from '../core/errors.js';
-import { InventoryReader, needsReview, type ActivityRecord } from './reader.js';
+import { DpiaLink } from '../dpia/link.js';
+import { InventoryReader, needsReview, WITHOUT_DPIA, type ActivityRecord } from './reader.js';
 
 type Log = (e: AuditInput) => void;
+/** `dpiaId`: rascunho de DPIA criado por esta gravação. */
+type Saved = { id: number; dpiaId: number | null };
 export const upper = (s: string): string => s.replace(/\s+/g, ' ').trim().toLocaleUpperCase('pt-BR');
 export const people = async (tx: Tx, ids: (number | null)[]): Promise<Map<number, string>> => {
   const l = [...new Set(ids.filter((x): x is number => x !== null))];
@@ -22,18 +25,20 @@ export const activityAudit = (a: ActivityRecord): Record<string, unknown> => ({
 
 @Injectable()
 export class InventoryService {
-  constructor(@Inject(Db) private readonly db: Db, @Inject(OptionsService) private readonly options: OptionsService, @Inject(InventoryReader) private readonly reader: InventoryReader) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(OptionsService) private readonly options: OptionsService, @Inject(InventoryReader) private readonly reader: InventoryReader, @Inject(DpiaLink) private readonly dpias: DpiaLink) {}
 
   async tree(q: string, status?: string) {
-    const { access } = actor(), scope = access.view.inventory;
+    const { access } = actor(), scope = access.view.inventory, noDpia = status === 'noDpia';
+    // A situação do DPIA só aparece para quem consulta DPIAs.
+    if (noDpia && !access.levels.dpia) throw notFound();
     const [list, deps, procs] = await Promise.all([
-      this.reader.lines(scope),
+      this.reader.lines(scope, noDpia ? WITHOUT_DPIA : undefined),
       this.db.client.department.findMany({ where: scope === 'all' ? {} : { id: { in: scope } }, orderBy: { name: 'asc' } }),
       this.db.client.process.groupBy({ by: ['departmentId'], _count: true }),
     ]);
     const k = fold(q), matches = new Map([...new Set(list.map((a) => a.processName))].map((n) => [n, fold(n).includes(k)])), count = new Map(procs.map((p) => [p.departmentId, p._count])), pending = new Map<number, number>();
     for (const a of list) if (needsReview(a)) pending.set(a.departmentId, (pending.get(a.departmentId) ?? 0) + 1);
-    const hit = list.filter((a) => (!status || (status === 'pending' ? needsReview(a) : a.displayStatus === status)) && (!k || matches.get(a.processName) || fold(a.name).includes(k)));
+    const hit = list.filter((a) => (!status || noDpia || (status === 'pending' ? needsReview(a) : a.displayStatus === status)) && (!k || matches.get(a.processName) || fold(a.name).includes(k)));
     const nature = await this.reader.nature(hit.map((a) => a.id), 5), tree = new Map<number, Map<number, { id: number; name: string; activities: unknown[] }>>();
     for (const a of hit) {
       const own = tree.get(a.departmentId) ?? new Map<number, { id: number; name: string; activities: unknown[] }>(), p = own.get(a.processId) ?? { id: a.processId, name: a.processName, activities: [] }, n = nature.get(a.id);
@@ -56,20 +61,20 @@ export class InventoryService {
   }
   async detail(id: number) {
     const a = await this.find(id), { access, userId } = actor(), tx = this.db.client;
-    const [custom, history] = await Promise.all([this.options.customOf('activity', [id]), tx.activityReview.findMany({ where: { activityId: id }, orderBy: { id: 'asc' } })]);
+    const [custom, history, dpia] = await Promise.all([this.options.customOf('activity', [id]), tx.activityReview.findMany({ where: { activityId: id }, orderBy: { id: 'asc' } }), this.dpias.live(tx, id)]);
     const names = await people(tx, history.map((h) => h.actorId)), waiting = a.status === 'PENDING' || a.displayStatus === 'EXPIRED';
     return {
-      ...a, custom: custom.get(id) ?? [],
+      ...a, custom: custom.get(id) ?? [], dpia: dpia && inScope(access.view.dpia, a.departmentId) ? { id: dpia.id, status: dpia.status } : null, dpiaDraft: dpia?.status === 'DRAFT',
       history: history.map((h) => ({ kind: h.decision, note: h.note, at: h.createdAt, by: h.actorId ? (names.get(h.actorId) ?? null) : null })),
       can: { edit: inScope(access.edit.inventory, a.departmentId), review: access.caps.reviewInventory && waiting && a.editedBy !== userId, selfEdited: access.caps.reviewInventory && waiting && a.editedBy === userId, export: access.caps.export },
     };
   }
 
-  async create(d: ActivityInput, key?: string): Promise<{ id: number }> {
+  async create(d: ActivityInput, key?: string): Promise<Saved> {
     return this.db.once(key, actor().userId, async (tx, log) => {
       if (!inScope(actor().access.edit.inventory, d.departmentId) || !(await tx.department.findUnique({ where: { id: d.departmentId } }))) throw invalid([{ field: 'departmentId', code: 'INVALID' }]);
       const processId = await this.process(tx, log, d);
-      return { id: await this.write(tx, log, null, processId, d, 'SUBMITTED') };
+      return this.write(tx, log, null, processId, d, 'SUBMITTED');
     });
   }
   async process(tx: Tx, log: Log, d: Pick<ActivityInput, 'departmentId' | 'process'>): Promise<number> {
@@ -87,7 +92,7 @@ export class InventoryService {
     log({ module: 'inventory', action: 'process_created', entityType: 'process', entityId: p.id, after: { name, departmentId: d.departmentId, status } });
     return p.id;
   }
-  async update(id: number, d: ActivityInput): Promise<{ id: number }> {
+  async update(id: number, d: ActivityInput): Promise<Saved> {
     return this.db.tx(async (tx, log) => {
       const { access, userId } = actor(), a = await this.find(id, tx);
       if (!inScope(access.edit.inventory, a.departmentId)) throw notFound();
@@ -99,12 +104,12 @@ export class InventoryService {
         await tx.process.update({ where: { id: a.processId }, data: { departmentId: d.departmentId, version: { increment: 1 }, updatedBy: userId } });
         log({ module: 'inventory', action: 'process_moved', entityType: 'process', entityId: a.processId, before: { departmentId: a.departmentId }, after: { departmentId: d.departmentId }, severity: 4 });
       }
-      return { id: await this.write(tx, log, a, a.processId, d, 'SUBMITTED') };
+      return this.write(tx, log, a, a.processId, d, 'SUBMITTED');
     });
   }
 
   /** Grava a ficha e devolve para "Pendente de revisão". Usado também pela importação. */
-  async write(tx: Tx, log: Log, current: ActivityRecord | null, processId: number, d: ActivityInput, event: 'SUBMITTED' | 'IMPORTED'): Promise<number> {
+  async write(tx: Tx, log: Log, current: ActivityRecord | null, processId: number, d: ActivityInput, event: 'SUBMITTED' | 'IMPORTED'): Promise<Saved> {
     const { userId } = actor(), cfg = await this.options.formConfig('inventory', tx);
     const has = d.options.personalData.length + d.options.sensitiveData.length > 0;
     const essential = has ? d.essential : null, keep = has && essential === false;
@@ -137,7 +142,7 @@ export class InventoryService {
     await tx.activityReview.create({ data: { activityId: id, decision: event, actorId: userId, note: current ? 'UPDATED' : 'CREATED' } });
     const [after] = await this.reader.load('all', { id }, tx);
     log({ module: 'inventory', action: current ? 'activity_updated' : 'activity_created', entityType: 'activity', entityId: id, ...diff(current ? activityAudit(current) : null, activityAudit(after!)), ...(event === 'IMPORTED' ? { reason: 'csv' } : {}) });
-    return id;
+    return { id, dpiaId: await this.dpias.saved(tx, log, after!, input.dpiaCancelReason) };
   }
   /** Dados não essenciais precisam estar entre os dados marcados na atividade. */
   private async nonEssential(tx: Tx, inputs: OptionInput[], chosen: number[]): Promise<number[]> {
