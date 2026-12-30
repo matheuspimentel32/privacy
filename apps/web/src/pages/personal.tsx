@@ -26,7 +26,7 @@ export function AccessPage() {
     <Page title={t('access.title')} intro={t('access.intro')}>
       <div className="card"><Facts items={[[t('access.name'), me.name], [t('access.roles'), me.roles.join(', ')], [t('access.departments'), me.departments.map((d) => d.name).join(', ') || t(me.allDepartments ? 'access.all' : 'access.none')], [t('access.caps'), caps || t('access.noCaps')]]} /></div>
       <Table label={t('access.permissions')}><thead><tr><th>{t('access.module')}</th><th>{t('access.level')}</th></tr></thead><tbody>{MODULES.map((m) => <tr key={m}><td>{t(`module.${m}`)}</td><td>{t(`level.${me.levels[m]}`)}</td></tr>)}</tbody></Table>
-      <p className="text-sm text-muted">{t('access.change')}</p>
+      <p className="text-sm text-muted">{t(me.kind === 'root' ? 'access.root' : 'access.change')}</p>
     </Page>
   );
 }

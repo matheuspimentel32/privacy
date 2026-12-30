@@ -12,6 +12,7 @@ test('instalação: root troca a senha, configura e ativa o SSO', async ({ page 
   await expect(page.getByText('O sistema permanece bloqueado até a troca.')).toBeVisible(); await expect(page.getByRole('navigation')).toHaveCount(0); await accessible(page, 'troca de senha');
   await page.getByLabel('Nova senha', { exact: true }).fill(password); await page.getByLabel('Repita a nova senha').fill(password); await page.getByRole('button', { name: 'Salvar nova senha' }).click();
   await expect(page.getByText('Conta root em uso.')).toBeVisible();
+  await page.goto('/meu-acesso'); await expect(page.getByText('A conta root tem acesso fixo')).toBeVisible(); await expect(page.getByText('grupos da sua conta Microsoft')).toHaveCount(0); await accessible(page, 'meu acesso da root');
   // A senha acabou de ser definida: vale como confirmação de identidade.
   await page.goto('/administracao/seguranca?aba=groups'); await expect(page.getByText('Identidade confirmada.')).toBeVisible(); const d = page.getByRole('dialog');
   await page.getByRole('button', { name: 'Vincular grupo' }).click(); await d.getByLabel(/^Nome do grupo/).fill('Grupo fictício'); await d.getByLabel(/^Object ID/).fill('00000000-0000-4000-8000-000000000001'); await d.getByLabel('Perfil').selectOption({ index: 1 }); await d.getByRole('button', { name: 'Salvar' }).click(); await expect(page.getByText('Alterações salvas.')).toBeVisible();

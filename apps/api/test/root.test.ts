@@ -47,7 +47,15 @@ describe('conta root', () => {
     // Durante o bloqueio, nem a senha certa entra, e a resposta é a mesma.
     buckets.clear(); expect((await login(strong)).body.code).toBe('LOGIN_INVALID');
     expect(await h.c.auditEvent.count({ where: { action: 'root_login', reason: 'locked' } })).toBeGreaterThan(0);
+    // Dura 15 minutos, e insistir não aumenta o prazo nem conta como nova falha.
+    const lock = await h.c.rootAccount.findUniqueOrThrow({ where: { id: 1 } }), left = lock.lockedUntil!.getTime() - Date.now(); expect(left).toBeGreaterThan(14 * 60_000); expect(left).toBeLessThanOrEqual(15 * 60_000);
+    buckets.clear(); await login('errada-errada-errada'); expect(await h.c.rootAccount.findUniqueOrThrow({ where: { id: 1 } })).toMatchObject({ lockedUntil: lock.lockedUntil, failures: 0 });
     await h.c.rootAccount.update({ where: { id: 1 }, data: { lockedUntil: new Date(Date.now() - 1000) } }); expect((await login(strong)).body.stage).toBe('READY');
+  });
+  it('a nova senha provisória libera a conta bloqueada', async () => {
+    for (let i = 0; i < 5; i++) { buckets.clear(); await login('errada-errada-errada'); }
+    const temporary = await h.db.tx((tx) => resetRoot(tx)); buckets.clear(); const r = await login(temporary); expect(r.body.stage).toBe('PASSWORD');
+    const c = await enter(r); expect((await c.post('/auth/root/password', { password: strong })).body.stage).toBe('READY');
   });
   it('entrada de outra origem é recusada', async () => expect((await request(h.http).post('/api/auth/root/login').set('Origin', 'https://mal.example').send({ username: 'root', password: 'x' })).body.code).toBe('CSRF'));
   it('segue disponível com o SSO ativo, como conta de emergência', async () => {

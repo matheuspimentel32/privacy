@@ -49,6 +49,11 @@ O sistema não sobe com configuração incompleta ou insegura e informa o nome d
 ## Emergência: SSO fora do ar
 Na entrada, usar a root, com a senha do cofre. Cada uso gera evento crítico e aviso. Depois do uso, trocar a senha: `node dist/cli/root-reset.js`.
 
+**Senha certa recusada:** cinco erros bloqueiam a root por 15 minutos. Durante o bloqueio, a tela repete "Usuário ou senha inválidos", mesmo com a senha certa, para não revelar o bloqueio a quem tenta adivinhar.
+- Esperar 15 minutos. Novas tentativas nesse período não aumentam o prazo.
+- Com urgência, `node dist/cli/root-reset.js` libera na hora, com nova senha provisória.
+- Conferir na trilha quem errou: evento `root_login` com o motivo `locked`.
+
 Para desligar a root enquanto o SSO estiver ativo: `BREAKGLASS_ENABLED=false` e reiniciar.
 
 ## Trocar a chave de cifra
