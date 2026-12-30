@@ -17,6 +17,8 @@ model AppUser {
   active      Boolean   @default(true)
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
   lastLoginAt DateTime? @map("last_login_at") @db.Timestamptz(3)
+  /// Grupos do Entra ID na última entrada.
+  groups      String[]  @default([])
   version     Int       @default(0)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -108,6 +110,8 @@ model Role {
   departmentScoped Boolean          @default(false) @map("department_scoped")
   reviewInventory  Boolean          @default(false) @map("review_inventory")
   approveDpia      Boolean          @default(false) @map("approve_dpia")
+  analyzeRisk      Boolean          @default(false) @map("analyze_risk")
+  acceptRisk       Boolean          @default(false) @map("accept_risk")
   export           Boolean          @default(false)
   version          Int              @default(0)
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -348,7 +352,7 @@ model DpiaOption {
 model DpiaDecision {
   id            Int                @id @default(autoincrement())
   dpiaId        Int                @map("dpia_id")
-  /// CREATED, LINKED, SUBMITTED, APPROVED, ADJUSTED, RETURNED, CANCELED ou REPLACED.
+  /// CREATED, LINKED, SUBMITTED, APPROVED, ADJUSTED, RETURNED, RISK_FAVORABLE, RISK_UNFAVORABLE, RISK_ACCEPTED, RISK_REFUSED, CANCELED ou REPLACED.
   decision      String
   opinion       String             @default("")
   actorId       Int?               @map("actor_id")
@@ -359,6 +363,9 @@ model DpiaDecision {
   residualLevel Int?               @map("residual_level")
   previousLevel Int?               @map("previous_level")
   matrixId      Int?               @map("matrix_id")
+  /// Condições do parecer de GRC e data de reavaliação do aceite.
+  conditions    String             @default("")
+  reassessOn    DateTime?          @map("reassess_on") @db.Date
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   dpia          Dpia               @relation(fields: [dpiaId], references: [id], onDelete: Cascade)
   matrix        RiskMatrixVersion? @relation(fields: [matrixId], references: [id])

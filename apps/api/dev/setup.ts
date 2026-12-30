@@ -1,7 +1,7 @@
 /** Prepara o ambiente local: baldes, SSO de desenvolvimento, grupos e dois departamentos fictícios. Recusa rodar fora de DEV. */
 import { CreateBucketCommand, HeadBucketCommand, S3Client } from '@aws-sdk/client-s3';
 import { GROUPS, ISSUER, TENANT } from '@csd/dev-idp';
-import { fold } from '@csd/shared';
+import { fold, MODULES } from '@csd/shared';
 import { CLAIMS, normalizeCert } from '../src/auth/saml.service.js';
 import { Db } from '../src/core/db.js';
 import { loadEnv } from '../src/core/env.js';
@@ -19,7 +19,10 @@ await db.tx(async (tx, log) => {
   const config = { metadataUrl: `${idp}/federationmetadata.xml`, idpIssuer: ISSUER, loginUrl: `${idp}/sso`, logoutUrl: `${idp}/logout`, tenantId: TENANT, certificates: [cert], claims: CLAIMS };
   const cur = await tx.ssoConfig.findFirst({ where: { status: 'ACTIVE' } });
   if (cur) await tx.ssoConfig.update({ where: { id: cur.id }, data: config }); else await tx.ssoConfig.create({ data: { ...config, status: 'ACTIVE', testedAt: new Date(), activatedAt: new Date() } });
-  for (const [key, objectId, name] of [['admin', GROUPS.admin, 'Grupo Administradores'], ['dpo', GROUPS.officer, 'Grupo Encarregado'], ['cgdp', GROUPS.cgdp, 'Grupo CGDP'], ['staff', GROUPS.staff, 'Grupo Colaboradores'], ['auditor', GROUPS.auditor, 'Grupo Auditoria']] as const) {
+  // Perfil fictício para testar o aceite. Em uso real, o administrador dá a permissão "Aceitar risco" ao perfil que escolher.
+  const owner = { name: 'Responsável pelo risco', departmentScoped: true, acceptRisk: true };
+  await tx.role.upsert({ where: { key: 'riskOwner' }, update: {}, create: { ...owner, key: 'riskOwner', permissions: { create: MODULES.map((module) => ({ module, level: ['dashboard', 'inventory', 'lookup', 'dpia'].includes(module) ? 1 : 0 })) } } });
+  for (const [key, objectId, name] of [['admin', GROUPS.admin, 'Grupo Administradores'], ['dpo', GROUPS.officer, 'Grupo Encarregado'], ['cgdp', GROUPS.cgdp, 'Grupo CGDP'], ['staff', GROUPS.staff, 'Grupo Colaboradores'], ['auditor', GROUPS.auditor, 'Grupo Auditoria'], ['risk', GROUPS.risk, 'Grupo Riscos'], ['riskOwner', GROUPS.riskOwner, 'Grupo Responsáveis pelo risco']] as const) {
     const role = await tx.role.findFirstOrThrow({ where: { key } });
     await tx.groupRole.upsert({ where: { objectId }, create: { objectId, name, roleId: role.id }, update: {} });
   }

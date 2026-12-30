@@ -44,6 +44,13 @@ export class SessionService {
     ]);
     return computeAccess(roles, deps.map((d) => d.departmentId));
   }
+  /** Pessoas ativas e o que cada uma pode fazer, pelos grupos da última entrada. Quem nunca entrou não aparece. */
+  async everyone(tx: Tx = this.db.client): Promise<{ id: number; access: Access }[]> {
+    const [users, roles, deps] = await Promise.all([
+      tx.appUser.findMany({ where: { active: true, deletedAt: null }, select: { id: true, groups: true } }), tx.role.findMany({ include: { permissions: true, groups: { select: { objectId: true } } } }), tx.groupDepartment.findMany({ select: { objectId: true, departmentId: true } }),
+    ]);
+    return users.map((u) => ({ id: u.id, access: computeAccess(roles.filter((r) => r.groups.some((g) => u.groups.includes(g.objectId))), deps.filter((d) => u.groups.includes(d.objectId)).map((d) => d.departmentId)) }));
+  }
   async rootEnabled(): Promise<boolean> {
     return this.env.BREAKGLASS_ENABLED || (await this.db.client.ssoConfig.count({ where: { status: 'ACTIVE' } })) === 0;
   }

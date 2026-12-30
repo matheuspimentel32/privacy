@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ACTIVITY_OPTION_FIELDS, type ActivityDisplayStatus, type ActivityInput, activityMissing, type ActivityOptionField, type DpiaStatus, FIELDS } from '@csd/shared';
+import { ACTIVITY_OPTION_FIELDS, type ActivityDisplayStatus, type ActivityInput, activityMissing, type ActivityOptionField, type DpiaDisplayStatus, FIELDS } from '@csd/shared';
 import { api } from '../lib/api.js';
 import { useDraft, useLeaveGuard, useLoad } from '../lib/hooks.js';
 import { useI18n } from '../lib/i18n.js';
@@ -14,7 +14,7 @@ import { CustomFields, customInput, type CustomRow, type CustomState, customStat
 type Item = { id: number; name: string; marker: string | null; appliesSensitive: boolean };
 interface Detail {
   id: number; version: number; name: string; description: string; departmentId: number; departmentName: string; processId: number; processName: string; noPersonalData: boolean; role: 'CONTROLLER' | 'OPERATOR' | null; essential: boolean | null; disposal: boolean | null; encryption: boolean | null;
-  dpia: { id: number; status: DpiaStatus } | null; dpiaDraft: boolean; dpiaNeed: ActivityInput['dpiaNeed']; displayStatus: ActivityDisplayStatus; reviewedAt: string | null; validUntil: string | null; expiresInDays: number | null; expiring: boolean; editedAt: string; options: Record<ActivityOptionField, Item[]>; custom: CustomRow[];
+  dpia: { id: number; status: DpiaDisplayStatus } | null; dpiaDraft: boolean; dpiaNeed: ActivityInput['dpiaNeed']; displayStatus: ActivityDisplayStatus; reviewedAt: string | null; validUntil: string | null; expiresInDays: number | null; expiring: boolean; editedAt: string; options: Record<ActivityOptionField, Item[]>; custom: CustomRow[];
   history: { kind: string; note: string; at: string; by: string | null }[]; can: { edit: boolean; review: boolean; selfEdited: boolean; export: boolean };
 }
 type InventoryForm = FormData & { departments: { id: number; name: string; processes: { id: number; name: string }[] }[] };

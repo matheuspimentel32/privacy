@@ -31,7 +31,7 @@ export function DpiaOrigin({ d, cfg, onDone }: { d: DpiaDetail; cfg: FormConfig 
       {a ? <p className="break-words">{a.open ? <Link to={`/inventario/${a.id}`} className="font-bold">{a.name}</Link> : <b>{a.name}</b>}<span className="block text-sm text-muted">{a.departmentName}, {a.processName}</span></p>
         : <><Note tone="warn"><b>{t('dpia.unlinked')}.</b> {t('dpia.unlinkedText')}</Note>{d.can.link && <div><Btn onClick={() => setLinking(true)}>{t('dpia.link')}</Btn></div>}</>}
       {a?.need === 'NOT_REQUIRED' && !['DRAFT', 'CANCELED'].includes(d.status) && <Note tone="warn">{t('dpia.divergence')}</Note>}
-      {d.changed.length > 0 && cfg && <Note tone="warn"><b>{t('dpia.changed')}</b> {names}.{d.status === 'APPROVED' && <> {t('dpia.suggestReassess')}</>}</Note>}
+      {d.changed.length > 0 && cfg && <Note tone="warn"><b>{t('dpia.changed')}</b> {names}.{['APPROVED', 'ACCEPTED', 'ACCEPTANCE_EXPIRED'].includes(d.status) && <> {t('dpia.suggestReassess')}</>}</Note>}
       {d.changed.length > 0 && d.can.refresh && <div><Btn disabled={busy} onClick={() => void refresh()}>{t('dpia.refresh')}</Btn></div>}
       <Dialog title={t('dpia.link')} open={linking} onClose={() => setLinking(false)}><LinkForm d={d} onDone={() => { setLinking(false); onDone(); }} /></Dialog>
     </section>

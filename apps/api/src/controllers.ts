@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Post, 
 import {
   type ActivityInput, activityInput, auditQuery, bulkIds, customFieldInput, customFieldUpdate, departmentInput, type DpiaInput, dpiaCreate, dpiaDecision, dpiaInput, dpiaLink, dpiaQuery, fieldConfigInput, fieldModule, type FieldModule, formatQuery, groupInput, guid, holderInput, idParam,
   interactionInput, inventoryQuery, listKey, line, lookupQuery, matrixUpdate, mergeInput, metadataFetch, optionItemInput, type OptionItemInput, optionItemUpdate, PARAMETER_KEYS, type ParameterKey, parameterUpdate, paging, processInput, reorderInput, requestInput, type RequestInput,
-  requestQuery, reviewDecision, roleInput, type RoleInput, siemInput, type SiemInput, ssoInput, type SsoInput, stepLabelsInput, toCsv, today, typedConfirm, versionOnly, withVersion,
+  requestQuery, reviewDecision, riskAcceptance, riskAnalysis, roleInput, type RoleInput, siemInput, type SiemInput, ssoInput, type SsoInput, stepLabelsInput, toCsv, today, typedConfirm, versionOnly, withVersion,
 } from '@csd/shared';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -147,6 +147,10 @@ export class DpiaController {
   link(@Id() id: number, @Body(zod(dpiaLink)) d: Out<typeof dpiaLink>) { return this.svc.link(id, d); }
   @Post(':id/decision') @HttpCode(200) @CanDo('dpia', 'approveDpia')
   decide(@Id() id: number, @Body(zod(dpiaDecision)) d: Out<typeof dpiaDecision>) { return this.svc.decide(id, d, recentAuth); }
+  @Post(':id/risk-analysis') @HttpCode(200) @CanDo('dpia', 'analyzeRisk') @Reauth()
+  analyzeRisk(@Id() id: number, @Body(zod(riskAnalysis)) d: Out<typeof riskAnalysis>) { return this.svc.analyzeRisk(id, d); }
+  @Post(':id/risk-acceptance') @HttpCode(200) @CanDo('dpia', 'acceptRisk') @Reauth()
+  acceptRisk(@Id() id: number, @Body(zod(riskAcceptance)) d: Out<typeof riskAcceptance>) { return this.svc.acceptRisk(id, d); }
 }
 
 @Controller('requests')

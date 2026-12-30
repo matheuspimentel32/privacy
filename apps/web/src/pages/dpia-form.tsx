@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { DPIA_LISTED_FIELDS, DPIA_OPTION_FIELDS, DPIA_SINGLE_FIELDS, type DpiaInput, dpiaMissing, type DpiaOptionField, type DpiaStatus, listOfField, type Position, residualAllowed, type RiskMatrix, today } from '@csd/shared';
+import { DPIA_LISTED_FIELDS, DPIA_OPTION_FIELDS, DPIA_SINGLE_FIELDS, type DpiaInput, dpiaMissing, type DpiaDisplayStatus, type DpiaOptionField, type DpiaStatus, listOfField, type Position, residualAllowed, type RiskMatrix, today } from '@csd/shared';
 import { api } from '../lib/api.js';
 import { useDraft, useLeaveGuard, useLoad } from '../lib/hooks.js';
 import { useI18n } from '../lib/i18n.js';
@@ -12,9 +12,9 @@ import { CustomFields, customInput, type CustomRow, type CustomState, customStat
 
 export interface Badge extends Position { level: number; name: string; color: string }
 export interface DpiaDetail {
-  id: number; version: number; revision: number; current: boolean; status: DpiaStatus; processName: string; activityName: string; startDate: string; role: 'CONTROLLER' | 'OPERATOR' | null; internationalTransfer: boolean | null; allDataNecessary: boolean | null; justification: string;
+  id: number; version: number; revision: number; current: boolean; status: DpiaDisplayStatus; reassessOn: string | null; acceptance: { level: number; limit: string | null; missing: boolean; without: boolean }; processName: string; activityName: string; startDate: string; role: 'CONTROLLER' | 'OPERATOR' | null; internationalTransfer: boolean | null; allDataNecessary: boolean | null; justification: string;
   inherent: Badge | null; residual: Badge | null; activity: { id: number; name: string; processName: string; departmentName: string; need: 'TO_ASSESS' | 'REQUIRED' | 'NOT_REQUIRED'; open: boolean } | null; changed: string[]; matrix: RiskMatrix; options: Record<DpiaOptionField, { id: number; name: string; marker: string | null }[]>; custom: CustomRow[];
-  history: { revision: number; kind: 'CREATED' | 'LINKED' | 'CANCELED' | 'REPLACED' | 'SUBMITTED' | 'APPROVED' | 'ADJUSTED' | 'RETURNED'; opinion: string; bySubstitute: boolean; level: string | null; previous: string | null; at: string; by: string | null }[]; revisions: { id: number; revision: number; status: DpiaStatus }[]; can: { edit: boolean; refresh: boolean; link: boolean; decide: boolean; selfSubmitted: boolean; substituteOff: boolean };
+  history: { revision: number; kind: 'CREATED' | 'LINKED' | 'CANCELED' | 'REPLACED' | 'SUBMITTED' | 'APPROVED' | 'ADJUSTED' | 'RETURNED' | 'RISK_FAVORABLE' | 'RISK_UNFAVORABLE' | 'RISK_ACCEPTED' | 'RISK_REFUSED'; opinion: string; conditions: string; reassessOn: string | null; bySubstitute: boolean; level: string | null; previous: string | null; at: string; by: string | null }[]; revisions: { id: number; revision: number; status: DpiaStatus }[]; can: { analyze: boolean; accept: boolean; sameStep: boolean; otherDepartment: boolean; edit: boolean; refresh: boolean; link: boolean; decide: boolean; selfSubmitted: boolean; substituteOff: boolean };
 }
 type Form = FormData & { matrix: RiskMatrix };
 interface State { processName: string; activityName: string; startDate: string; role: 'CONTROLLER' | 'OPERATOR' | null; internationalTransfer: boolean | null; allDataNecessary: boolean | null; inherent: Position | null; residual: Position | null; justification: string; options: Record<DpiaOptionField, Chosen[]>; custom: CustomState; version?: number }
@@ -66,8 +66,8 @@ function Editor({ form, current: d }: { form: Form; current: DpiaDetail }) {
   };
   return (
     <Page title={t(isDraft ? 'dpia.draftTitle' : d.status === 'RETURNED' ? 'dpia.fixTitle' : 'dpia.reassessTitle')} back={{ to: `/dpias/${d.id}`, label: d.activityName }}>
-      <LeaveDialog blocker={blocker} />{draft.restored && <Note tone="ok" role="status">{t('draft.restored')}</Note>}{isDraft && <Note>{t('dpia.draftNote')}</Note>}{d.status === 'APPROVED' && <Note>{t('dpia.newVersion')}</Note>}
-      {d.status === 'RETURNED' && <Note tone="warn"><b>{t('dpia.returnReason')}</b> {d.history.findLast((h) => h.kind === 'RETURNED')?.opinion}</Note>}
+      <LeaveDialog blocker={blocker} />{draft.restored && <Note tone="ok" role="status">{t('draft.restored')}</Note>}{isDraft && <Note>{t('dpia.draftNote')}</Note>}{['APPROVED', 'ACCEPTED', 'ACCEPTANCE_EXPIRED'].includes(d.status) && <Note>{t('dpia.newVersion')}</Note>}
+      {d.status === 'RETURNED' && <Note tone="warn"><b>{t('dpia.returnReason')}</b> {d.history.findLast((h) => ['RETURNED', 'RISK_UNFAVORABLE', 'RISK_REFUSED'].includes(h.kind))?.opinion}</Note>}
       <Steps names={names} current={step} onGo={setStep} done={reachable} />
       <section className="card flex flex-col gap-5"><h2>{step + 1}. {names[step]}</h2>
         {step === 0 && <>{d.activity && <p className="text-sm text-muted">{t('dpia.namesFromInventory')}</p>}<Field {...field('processName')}>{(p) => <Text {...p} disabled={!!d.activity} value={s.processName} max={80} className="uppercase" onChange={(processName) => put({ processName })} />}</Field><Field {...field('activityName')}>{(p) => <Text {...p} disabled={!!d.activity} value={s.activityName} max={100} className="uppercase" onChange={(activityName) => put({ activityName })} />}</Field><Field {...field('startDate')} error={s.startDate > today() ? t('dpia.futureDate') : err('startDate')}>{(p) => <input {...p} required={undefined} aria-required type="date" max={today()} value={s.startDate} onChange={(e) => put({ startDate: e.target.value })} className="input max-w-56" />}</Field></>}

@@ -1,7 +1,7 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { Check, ChevronLeft, ChevronRight, Loader2, TriangleAlert, X } from 'lucide-react';
 import { Link } from 'react-router';
-import { type ActivityDisplayStatus, type DpiaStatus, isPosition, levelOf, PAGE_SIZE, type Position, type RequestStatus, type RiskMatrix, textOn } from '@csd/shared';
+import { type ActivityDisplayStatus, type DpiaDisplayStatus, isPosition, levelOf, PAGE_SIZE, type Position, type RequestStatus, type RiskMatrix, textOn } from '@csd/shared';
 import type { ApiError } from '../lib/api.js';
 import { useI18n } from '../lib/i18n.js';
 import { ErrorNote } from './feedback.js';
@@ -50,7 +50,7 @@ const TONE = { ok: 'bg-green-soft text-green-text', warn: 'bg-amber-soft text-am
 /** Etiqueta: símbolo e texto, para a cor não ser a única informação. */
 export function Chip({ tone = 'off', children }: { tone?: keyof typeof TONE; children: ReactNode }) { const Sign = SIGN[tone]; return <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-sm font-bold ${TONE[tone]}`}>{Sign && <Sign aria-hidden className="size-3.5 shrink-0" strokeWidth={3} />}<span>{children}</span></span>; }
 export function ActivityChip({ status }: { status: ActivityDisplayStatus }) { const { t } = useI18n(); return <Chip tone={({ PENDING: 'warn', REVIEWED: 'ok', RETURNED: 'bad', EXPIRED: 'bad' } as const)[status]}>{t(`status.activity.${status}`)}</Chip>; }
-export function DpiaChip({ status }: { status: DpiaStatus }) { const { t } = useI18n(); return <Chip tone={({ DRAFT: 'info', PENDING: 'warn', APPROVED: 'ok', RETURNED: 'bad', CANCELED: 'off' } as const)[status]}>{t(`status.dpia.${status}`)}</Chip>; }
+export function DpiaChip({ status }: { status: DpiaDisplayStatus }) { const { t } = useI18n(); return <Chip tone={({ DRAFT: 'info', PENDING: 'warn', RISK_ANALYSIS: 'warn', RISK_ACCEPTANCE: 'warn', APPROVED: 'ok', ACCEPTED: 'ok', ACCEPTANCE_EXPIRED: 'bad', RETURNED: 'bad', CANCELED: 'off' } as const)[status]}>{t(`status.dpia.${status}`)}</Chip>; }
 export function RequestChip({ status }: { status: RequestStatus }) { const { t } = useI18n(); return <Chip tone={({ RECEIVED: 'info', IN_ANALYSIS: 'warn', ANSWERED: 'ok', CLOSED: 'off' } as const)[status]}>{t(`status.request.${status}`)}</Chip>; }
 /** Nível de risco sempre com o nome. Contorno tracejado enquanto não aprovado. */
 export function Risk({ name, color, proposed }: { name: string; color: string; proposed?: boolean }) {

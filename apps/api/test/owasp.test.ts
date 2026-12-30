@@ -6,16 +6,16 @@ import { type Client, createHarness, dep, type Harness, kit } from './harness.js
 import { type CodeRoute, codeRoutes, fill } from './routes.js';
 
 /** OWASP Top 10:2025 sobre todas as rotas, lidas do código. A parte vista pelo navegador fica em e2e/tests/3-owasp.spec.ts. */
-let h: Harness, k: Awaited<ReturnType<typeof kit>>, admin: Client, dpo: Client; const ids: Record<string, number> = {};
+let h: Harness, k: Awaited<ReturnType<typeof kit>>, admin: Client, dpo: Client, grc: Client, owner: Client; const ids: Record<string, number> = {};
 beforeAll(async () => {
-  h = await createHarness(); k = await kit(h); admin = await h.login('admin', { reauth: true }); dpo = await h.login('encarregado', { reauth: true });
+  h = await createHarness(); k = await kit(h); admin = await h.login('admin', { reauth: true }); dpo = await h.login('encarregado', { reauth: true }); [grc, owner] = await Promise.all([h.login('riscos', { reauth: true }), h.login('gestor-a', { reauth: true })]);
   ids.activities = (await dpo.post('/inventory/activities', k.activity(await dep(h, 'A')))).body.id; ids.dpias = await k.sent(dpo); ids.requests = (await dpo.post('/requests', k.request())).body.id;
 });
 afterAll(() => h.close());
 const label = (r: CodeRoute, x = '') => `${r.method.toUpperCase()} ${r.path} ${x}`, open = (r: CodeRoute) => r.rule?.kind === 'public';
 /** O que nenhuma resposta pode mostrar: pilha, arquivo, consulta, biblioteca, estrutura do banco. */
 const LEAK = /node_modules|\/src\/|\.ts:|\bat \w+ \(|prisma|postgres|SELECT |syntax error|relation "|ECONN|stack/i;
-const send = (r: CodeRoute, url: string, body?: unknown, type = 'application/json'): Test => { const c = r.rule?.cap === 'approveDpia' || r.rule?.cap === 'reviewInventory' ? dpo : admin, t = request(h.http)[r.method](url).set('Cookie', c.cookie).set('X-CSRF-Token', c.csrf).redirects(0); return r.method === 'get' || body === undefined ? t : t.set('Content-Type', type).send(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
+const send = (r: CodeRoute, url: string, body?: unknown, type = 'application/json'): Test => { const c = r.rule?.cap === 'analyzeRisk' ? grc : r.rule?.cap === 'acceptRisk' ? owner : r.rule?.cap === 'approveDpia' || r.rule?.cap === 'reviewInventory' ? dpo : admin, t = request(h.http)[r.method](url).set('Cookie', c.cookie).set('X-CSRF-Token', c.csrf).redirects(0); return r.method === 'get' || body === undefined ? t : t.set('Content-Type', type).send(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
 const safe = (x: Response, at: string) => { expect(x.status, `${at}: ${x.text}`).toBeLessThan(500); if (x.status >= 400) { expect(Object.keys(x.body).filter((f) => !['code', 'requestId', 'details'].includes(f)), at).toEqual([]); expect(x.text, at).not.toMatch(LEAK); } };
 const each = async (list: CodeRoute[], fn: (r: CodeRoute) => Promise<void>) => {
   for (const r of list) {
@@ -41,9 +41,9 @@ describe('A01 e A05: endereço, consulta e corpo maliciosos em toda rota', () =>
     const bodies: [string, unknown][] = [['campo a mais', { isAdmin: true, roleId: 1, userId: 1 }], ['protótipo', '{"__proto__":{"admin":true},"constructor":{"prototype":{"admin":true}}}'], ['lista', [1, 2]], ['texto', '"x"'], ['nulo', 'null'], ['JSON inválido', '{"a":'], ['tipos trocados', { name: { $gt: '' }, version: "1' OR 1=1", ids: ['1;--'], value: EVIL[0], confirmation: [] }]];
     await each(codeRoutes.filter((r) => r.method !== 'get'), async (r) => { await Promise.all([...bodies.map(async ([n, b]) => safe(await send(r, fill(r.path), b), label(r, n))), ...['text/csv', 'application/octet-stream', 'image/png', 'text/xml', 'application/x-www-form-urlencoded'].map(async (t) => safe(await send(r, fill(r.path), 'a;b\r\n=1+1;"', t), label(r, t)))]); });
     // Rotas que aceitam o pedido mesmo com campo inventado: não leem o corpo, então nada dele tem efeito.
-    const accepted: string[] = []; await each(codeRoutes.filter((r) => r.method !== 'get'), async (r) => { if ((await send(r, fill(r.path), { isAdmin: true, inventado: 1 })).status < 400) accepted.push(label(r).trim()); });
+    const accepted: string[] = [], roles = await h.c.role.count(); await each(codeRoutes.filter((r) => r.method !== 'get'), async (r) => { if ((await send(r, fill(r.path), { isAdmin: true, inventado: 1 })).status < 400) accepted.push(label(r).trim()); });
     expect(accepted.sort()).toEqual(NO_BODY);
-    expect(({} as Record<string, unknown>).admin).toBeUndefined(); expect(await h.c.role.count()).toBe(5); expect((await admin.get('/auth/me')).status).toBe(200);
+    expect(({} as Record<string, unknown>).admin).toBeUndefined(); expect(await h.c.role.count()).toBe(roles); expect((await admin.get('/auth/me')).status).toBe(200);
   });
   it('texto em campos de escrita volta como foi digitado, e a planilha neutraliza a fórmula', async () => {
     const evil = '=HYPERLINK("http://externo.example","x")'; const id = (await dpo.post('/inventory/activities', k.activity(await dep(h, 'A'), { name: evil, description: '<img src=x onerror=alert(1)>' }))).body.id as number;

@@ -8,7 +8,7 @@ import { type Client, createHarness, dep, type Harness, kit, type Login } from '
 import { codeRoutes, fill } from './routes.js';
 
 let h: Harness, k: Awaited<ReturnType<typeof kit>>; const who = {} as Record<Login, Client>;
-beforeAll(async () => { h = await createHarness(); k = await kit(h); for (const l of ['admin', 'encarregado', 'cgdp', 'colaborador-a', 'auditoria'] as const) who[l] = await h.login(l); });
+beforeAll(async () => { h = await createHarness(); k = await kit(h); for (const l of ['admin', 'encarregado', 'cgdp', 'colaborador-a', 'auditoria', 'riscos', 'gestor-a'] as const) who[l] = await h.login(l); });
 beforeEach(() => buckets.clear());
 afterAll(() => h.close());
 
@@ -20,8 +20,9 @@ const label = (r: Route) => `${r.method.toUpperCase()} ${r.path}`;
 const LEVEL: Record<string, Partial<Record<(typeof MODULES)[number], number>>> = {
   admin: { dashboard: 1, inventory: 2, lookup: 1, dpia: 2, requests: 2, admin: 2, audit: 1 }, encarregado: { dashboard: 1, inventory: 2, lookup: 1, dpia: 2, requests: 2, admin: 0, audit: 1 }, cgdp: { dashboard: 1, inventory: 2, lookup: 1, dpia: 2, requests: 1 },
   'colaborador-a': { inventory: 2, lookup: 1, dpia: 2 }, auditoria: { dashboard: 1, inventory: 1, lookup: 1, dpia: 1, requests: 1, audit: 1 },
+  riscos: { dashboard: 1, inventory: 1, lookup: 1, dpia: 1 }, 'gestor-a': { dashboard: 1, inventory: 1, lookup: 1, dpia: 1 },
 };
-const CAPS: Record<string, string[]> = { admin: ['export'], encarregado: ['export', 'reviewInventory', 'approveDpia'], cgdp: ['export', 'reviewInventory'], 'colaborador-a': [], auditoria: ['export'] };
+const CAPS: Record<string, string[]> = { admin: ['export'], encarregado: ['export', 'reviewInventory', 'approveDpia'], cgdp: ['export', 'reviewInventory'], 'colaborador-a': [], auditoria: ['export'], riscos: ['analyzeRisk'], 'gestor-a': ['acceptRisk'] };
 
 describe('todas as rotas, lidas do código', () => {
   it('há rotas, e toda rota declara a regra de acesso', () => { expect(routes.length).toBeGreaterThan(75); expect(routes.filter((r) => !r.rule).map(label)).toEqual([]); });
@@ -36,7 +37,7 @@ describe('todas as rotas, lidas do código', () => {
     }
   });
   it('a rota de decisão de DPIA e a de revisão pedem a permissão própria', () => { expect(routes.find((r) => r.path.endsWith('/decision'))!.rule!.cap).toBe('approveDpia'); expect(routes.find((r) => r.path.endsWith('/review'))!.rule!.cap).toBe('reviewInventory'); });
-  it('ações críticas pedem reautenticação', () => { const need = ['PUT /api/admin/matrix', 'POST /api/admin/roles', 'PUT /api/admin/roles/999999', 'DELETE /api/admin/roles/999999', 'PUT /api/admin/groups', 'DELETE /api/admin/groups/999999', 'PUT /api/admin/sso', 'PUT /api/admin/brand/logo', 'DELETE /api/admin/brand/logo', 'PUT /api/admin/siem', 'POST /api/admin/siem/test', 'POST /api/admin/sso/test', 'POST /api/admin/sso/activate', 'POST /api/admin/backup/export/full', 'POST /api/admin/backup/restore', 'POST /api/admin/backup/defaults', 'POST /api/audit/export']; expect(routes.filter((r) => need.includes(label(r)) && !r.reauth).map(label)).toEqual([]); expect(routes.filter((r) => need.includes(label(r))).length).toBe(need.length); });
+  it('ações críticas pedem reautenticação', () => { const need = ['POST /api/dpias/999999/risk-analysis', 'POST /api/dpias/999999/risk-acceptance', 'PUT /api/admin/matrix', 'POST /api/admin/roles', 'PUT /api/admin/roles/999999', 'DELETE /api/admin/roles/999999', 'PUT /api/admin/groups', 'DELETE /api/admin/groups/999999', 'PUT /api/admin/sso', 'PUT /api/admin/brand/logo', 'DELETE /api/admin/brand/logo', 'PUT /api/admin/siem', 'POST /api/admin/siem/test', 'POST /api/admin/sso/test', 'POST /api/admin/sso/activate', 'POST /api/admin/backup/export/full', 'POST /api/admin/backup/restore', 'POST /api/admin/backup/defaults', 'POST /api/audit/export']; expect(routes.filter((r) => need.includes(label(r)) && !r.reauth).map(label)).toEqual([]); expect(routes.filter((r) => need.includes(label(r))).length).toBe(need.length); });
 });
 
 describe('trilha', () => {

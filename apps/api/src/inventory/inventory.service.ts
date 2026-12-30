@@ -6,7 +6,7 @@ import { type AuditInput, diff } from '../core/audit.js';
 import { actor } from '../core/context.js';
 import { Db, mustChange, type Tx } from '../core/db.js';
 import { AppError, invalid, notFound, refuse } from '../core/errors.js';
-import { DpiaLink } from '../dpia/link.js';
+import { DpiaLink, shownStatus } from '../dpia/link.js';
 import { InventoryReader, needsReview, WITHOUT_DPIA, type ActivityRecord } from './reader.js';
 
 type Log = (e: AuditInput) => void;
@@ -64,7 +64,7 @@ export class InventoryService {
     const [custom, history, dpia] = await Promise.all([this.options.customOf('activity', [id]), tx.activityReview.findMany({ where: { activityId: id }, orderBy: { id: 'asc' } }), this.dpias.live(tx, id)]);
     const names = await people(tx, history.map((h) => h.actorId)), waiting = a.status === 'PENDING' || a.displayStatus === 'EXPIRED';
     return {
-      ...a, custom: custom.get(id) ?? [], dpia: dpia && inScope(access.view.dpia, a.departmentId) ? { id: dpia.id, status: dpia.status } : null, dpiaDraft: dpia?.status === 'DRAFT',
+      ...a, custom: custom.get(id) ?? [], dpia: dpia && inScope(access.view.dpia, a.departmentId) ? { id: dpia.id, status: shownStatus(dpia.status, dpia.decisions[0]?.reassessOn) } : null, dpiaDraft: dpia?.status === 'DRAFT',
       history: history.map((h) => ({ kind: h.decision, note: h.note, at: h.createdAt, by: h.actorId ? (names.get(h.actorId) ?? null) : null })),
       can: { edit: inScope(access.edit.inventory, a.departmentId), review: access.caps.reviewInventory && waiting && a.editedBy !== userId, selfEdited: access.caps.reviewInventory && waiting && a.editedBy === userId, export: access.caps.export },
     };

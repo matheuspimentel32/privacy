@@ -16,7 +16,7 @@ export interface ItemCount { id: number; name: string; count: number }
 /** O Prisma grava a hora em UTC sem o fuso. Passar por `timestamp` dá o mesmo dia, seja qual for o fuso configurado no banco. */
 const REVIEW_DAY = Prisma.sql`to_char(a.reviewed_at::timestamp AT TIME ZONE 'UTC' AT TIME ZONE ${TIME_ZONE}::text, 'YYYY-MM-DD')`;
 /** Atividade que requer DPIA e não tem nenhuma versão aprovada. */
-export const WITHOUT_DPIA = Prisma.sql`a.dpia_need = 'REQUIRED' AND NOT EXISTS (SELECT 1 FROM dpia x WHERE x.activity_id = a.id AND x.status = 'APPROVED')`;
+export const WITHOUT_DPIA = Prisma.sql`a.dpia_need = 'REQUIRED' AND NOT EXISTS (SELECT 1 FROM dpia x WHERE x.activity_id = a.id AND x.status IN ('APPROVED', 'ACCEPTED'))`;
 interface LoadOptions { fields?: readonly ActivityOptionField[]; skip?: number; take?: number }
 /** Recorte de uma consulta: atividades com algum item no campo, ou com um item específico. */
 export interface Having { field: ActivityOptionField; itemId?: number | undefined }

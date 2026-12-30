@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { buildResponse, type DevUser, GROUPS, ISSUER, type ResponseOptions, TENANT, USERS } from '@csd/dev-idp';
-import { fold, type ListKey } from '@csd/shared';
+import { fold, type ListKey, MODULES } from '@csd/shared';
 import pg from 'pg';
 import request, { type Test } from 'supertest';
 import { inject } from 'vitest';
@@ -14,7 +14,7 @@ import { type Env, loadEnv } from '../src/core/env.js';
 import { Storage } from '../src/exports/storage.js';
 
 export const BASE = 'http://localhost:5173', ACS = `${BASE}/api/auth/saml/acs`, AUDIENCE = `${BASE}/api/auth/saml/metadata`;
-export type Login = 'admin' | 'encarregado' | 'cgdp' | 'colaborador-a' | 'colaborador-b' | 'auditoria' | 'substituto' | 'admin-2' | 'sem-grupo';
+export type Login = 'admin' | 'encarregado' | 'cgdp' | 'colaborador-a' | 'colaborador-b' | 'auditoria' | 'substituto' | 'admin-2' | 'sem-grupo' | 'riscos' | 'gestor-a' | 'gestor-b';
 export const person = (l: Login): DevUser => USERS.find((u) => u.login === l)!;
 const cookies = (r: { headers: Record<string, unknown> }) => ((r.headers['set-cookie'] as string[] | undefined) ?? []).map((c) => c.split(';')[0]!).filter((c) => !c.endsWith('='));
 
@@ -83,7 +83,8 @@ export async function createHarness(overrides: Record<string, string> = {}, sso 
   await nest.init(); await nest.listen(0, '127.0.0.1'); buckets.clear();
   if (sso) {
     await h.c.ssoConfig.create({ data: { status: 'ACTIVE', metadataUrl: '', idpIssuer: ISSUER, loginUrl: 'http://127.0.0.1:4100/sso', logoutUrl: 'http://127.0.0.1:4100/logout', tenantId: TENANT, certificates: [normalizeCert(inject('keys').cert)], claims: CLAIMS, testedAt: new Date(), activatedAt: new Date() } });
-    for (const [key, objectId] of [['admin', GROUPS.admin], ['dpo', GROUPS.officer], ['cgdp', GROUPS.cgdp], ['staff', GROUPS.staff], ['auditor', GROUPS.auditor]] as const) await h.c.groupRole.create({ data: { objectId, name: key, roleId: (await h.c.role.findFirstOrThrow({ where: { key } })).id } });
+    await h.c.role.create({ data: { key: 'riskOwner', name: 'Responsável pelo risco', departmentScoped: true, acceptRisk: true, permissions: { create: MODULES.map((module) => ({ module, level: ['dashboard', 'inventory', 'lookup', 'dpia'].includes(module) ? 1 : 0 })) } } });
+    for (const [key, objectId] of [['admin', GROUPS.admin], ['dpo', GROUPS.officer], ['cgdp', GROUPS.cgdp], ['staff', GROUPS.staff], ['auditor', GROUPS.auditor], ['risk', GROUPS.risk], ['riskOwner', GROUPS.riskOwner]] as const) await h.c.groupRole.create({ data: { objectId, name: key, roleId: (await h.c.role.findFirstOrThrow({ where: { key } })).id } });
     for (const [n, objectId] of [['Departamento A', GROUPS.departmentA], ['Departamento B', GROUPS.departmentB]] as const) await h.c.groupDepartment.create({ data: { objectId, name: n, departmentId: (await h.c.department.create({ data: { name: n, nameKey: fold(n) } })).id } });
   }
   return h;

@@ -9,8 +9,11 @@ export const maxLevel = (m: ModuleKey): 1 | 2 => (VIEW_ONLY_MODULES.includes(m) 
 export const LEVELS = { none: 0, view: 1, edit: 2 } as const;
 export type LevelName = keyof typeof LEVELS;
 
-export const CAPABILITIES = ['reviewInventory', 'approveDpia', 'export'] as const;
+export const CAPABILITIES = ['reviewInventory', 'approveDpia', 'analyzeRisk', 'acceptRisk', 'export'] as const;
 export type Capability = (typeof CAPABILITIES)[number];
+/** Permissões de decisão e o módulo de que cada uma depende. O administrador nunca tem nenhuma delas. */
+export const DECISION_MODULE = { reviewInventory: 'inventory', approveDpia: 'dpia', analyzeRisk: 'dpia', acceptRisk: 'dpia' } as const satisfies Partial<Record<Capability, ModuleKey>>;
+export const DECISIONS = Object.keys(DECISION_MODULE) as (keyof typeof DECISION_MODULE)[];
 
 /** Listas editáveis. Nascem vazias: o conteúdo é cadastrado ou importado pelo administrador. */
 export const LIST_KEYS = [
@@ -88,8 +91,20 @@ export const ACTIVITY_STATUS = ['PENDING', 'REVIEWED', 'RETURNED'] as const;
 export type ActivityStatus = (typeof ACTIVITY_STATUS)[number];
 /** Situação exibida: a vencida é calculada pela data da revisão. */
 export type ActivityDisplayStatus = ActivityStatus | 'EXPIRED';
-export const DPIA_STATUS = ['DRAFT', 'PENDING', 'APPROVED', 'RETURNED', 'CANCELED'] as const;
+export const DPIA_STATUS = ['DRAFT', 'PENDING', 'RISK_ANALYSIS', 'RISK_ACCEPTANCE', 'APPROVED', 'ACCEPTED', 'RETURNED', 'CANCELED'] as const;
 export type DpiaStatus = (typeof DPIA_STATUS)[number];
+/** Situação exibida: o aceite vencido é calculado pela data de reavaliação. */
+export type DpiaDisplayStatus = DpiaStatus | 'ACCEPTANCE_EXPIRED';
+/** Filtros da lista que dependem de data ou da configuração, e não só da situação gravada. */
+export const DPIA_FILTERS = [...DPIA_STATUS, 'ACCEPTANCE_EXPIRED', 'ACCEPTANCE_DUE', 'NO_ACCEPTANCE'] as const;
+/** Em decisão ou cancelado: não pode ser editado. */
+export const DPIA_LOCKED: readonly string[] = ['PENDING', 'RISK_ANALYSIS', 'RISK_ACCEPTANCE', 'CANCELED'];
+/** Fluxo concluído: a próxima edição cria uma nova versão. */
+export const DPIA_DONE: readonly string[] = ['APPROVED', 'ACCEPTED'];
+/** Dias antes da reavaliação em que o aceite aparece como a vencer. */
+export const ACCEPTANCE_WARNING_DAYS = 30;
+/** Tamanho mínimo do parecer e das justificativas do aceite de risco. */
+export const OPINION_MIN = 20;
 /** Dias sem alteração para o rascunho de DPIA aparecer como parado. */
 export const DRAFT_STALLED_DAYS = 15;
 export const REQUEST_STATUS = ['RECEIVED', 'IN_ANALYSIS', 'ANSWERED', 'CLOSED'] as const;
@@ -109,7 +124,7 @@ export const LOOKUP: Record<LookupDimension, { summaries: ActivityOptionField[];
   sharing: { summaries: ['personalData', 'sensitiveData'], columns: ['personalData', 'sensitiveData', 'legalBases'] },
 };
 
-export const NOTIFICATION_TYPES = ['requestDue', 'dpiaPending', 'dpiaDraft', 'dpiaDivergence', 'returned', 'reviewDue', 'certificateDue', 'rootUsed', 'auditChain', 'securityAlert', 'siemFailed'] as const;
+export const NOTIFICATION_TYPES = ['requestDue', 'dpiaPending', 'riskAnalysis', 'riskAcceptance', 'acceptanceDue', 'dpiaDraft', 'dpiaDivergence', 'returned', 'reviewDue', 'certificateDue', 'riskNoAcceptor', 'rootUsed', 'auditChain', 'securityAlert', 'siemFailed'] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export const SIEM_FORMATS = ['LEEF', 'CEF', 'JSON'] as const;

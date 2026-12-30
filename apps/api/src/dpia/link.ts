@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type ActivityOptionField, type DpiaOptionField, fold } from '@csd/shared';
+import { type ActivityOptionField, type DpiaDisplayStatus, type DpiaOptionField, fold, today, toDay } from '@csd/shared';
 import type { Scope } from '../auth/access.js';
 import type { AuditInput } from '../core/audit.js';
 import { actor } from '../core/context.js';
@@ -21,6 +21,8 @@ type Compared = Pick<Prisma.DpiaGetPayload<{ include: { options: true } }>, 'pro
 
 /** DPIA ligado segue o departamento da atividade. Sem vínculo, vale o de quem cadastrou. */
 export const dpiaIn = (s: Scope): Prisma.DpiaWhereInput => (s === 'all' ? {} : { OR: [{ activityId: null, departmentId: { in: s } }, { activity: { process: { departmentId: { in: s } } } }] });
+/** O aceite vence depois da data de reavaliação. */
+export const shownStatus = (status: string, reassessOn: Date | null | undefined): DpiaDisplayStatus => (status === 'ACCEPTED' && reassessOn && toDay(reassessOn) < today() ? 'ACCEPTANCE_EXPIRED' : (status as DpiaDisplayStatus));
 const same = (a: unknown, b: unknown): boolean => { const k = (v: unknown) => JSON.stringify(Array.isArray(v) ? [...(v as number[])].sort((x, y) => x - y) : v); return k(a) === k(b); };
 const blank = (v: unknown): boolean => v === null || v === '' || (Array.isArray(v) && !v.length);
 
@@ -30,7 +32,7 @@ export class DpiaLink {
   constructor(@Inject(InventoryReader) private readonly reader: InventoryReader) {}
 
   /** O DPIA em vigor ou em andamento da atividade. Cancelado não conta. */
-  live(tx: Tx, activityId: number) { return tx.dpia.findFirst({ where: { activityId, current: true, status: { not: 'CANCELED' } }, select: { id: true, status: true, version: true } }); }
+  live(tx: Tx, activityId: number) { return tx.dpia.findFirst({ where: { activityId, current: true, status: { not: 'CANCELED' } }, select: { id: true, status: true, version: true, decisions: { where: { decision: 'RISK_ACCEPTED' }, select: { reassessOn: true } } } }); }
   /** Trava a atividade, para que dois pedidos simultâneos não criem dois DPIAs. */
   async activity(tx: Tx, scope: Scope, id: number): Promise<ActivityRecord | undefined> {
     await tx.$queryRaw`SELECT 1 FROM activity WHERE id = ${id} FOR UPDATE`;

@@ -56,8 +56,8 @@ describe('decisão', () => {
   });
   it('risco Alto ou Crítico exige reautenticação', async () => {
     const id = await create(cgdp, { residual: { p: 4, i: 4 } });
-    expect((await decide(dpo, id)).body.code).toBe('REAUTH_REQUIRED');
-    await h.reauth(dpo); expect((await decide(dpo, id)).status).toBe(200);
+    const opinion = 'Risco conhecido e com plano.'; expect((await decide(dpo, id, { opinion })).body.code).toBe('REAUTH_REQUIRED');
+    await h.reauth(dpo); expect((await decide(dpo, id, { opinion })).status).toBe(200);
   });
   it('devolve com parecer obrigatório; pendente não é editado; devolvido volta para análise', async () => {
     const id = await create(cgdp); expect((await cgdp.put(`/dpias/${id}`, k.dpia({ version: 1 }))).body.code).toBe('DPIA_PENDING');
@@ -110,6 +110,8 @@ describe('versões e matriz', () => {
     expect((await admin.put('/admin/matrix', { matrix: m, version: cur.version })).status).toBe(200);
     expect((await get(done)).residual).toMatchObject({ level: 3, name: 'Médio' }); expect((await get(open)).residual.level).toBe(5);
     expect((await admin.put('/admin/matrix', { matrix: m, version: cur.version })).status).toBe(409);
+    // Os testes seguintes usam a matriz padrão.
+    expect((await admin.put('/admin/matrix', { matrix: DEFAULT_MATRIX, version: (await admin.get('/admin/matrix')).body.version })).status).toBe(200);
   });
 });
 

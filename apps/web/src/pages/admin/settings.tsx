@@ -18,7 +18,7 @@ export function SettingsPage() {
   const { t } = useI18n(), [sp, setSp] = useSearchParams(), tab = TABS.find((x) => x === sp.get('aba')) ?? 'fields';
   return (
     <Page title={t('admin.settings')} back={back(t('module.admin'))}><Tabs value={tab} onChange={(v) => setSp({ aba: v })} tabs={TABS.map((v) => ({ value: v, label: t(`settings.${v}`) }))} />
-      {tab !== 'fields' && <ReauthBar />}{tab === 'fields' && <FieldsTab />}{tab === 'matrix' && <MatrixTab />}
+      {tab !== 'fields' && <ReauthBar />}{tab === 'fields' && <FieldsTab />}{tab === 'matrix' && <><RiskParams /><MatrixTab /></>}
       {tab === 'requests' && <ParamForm name="requests" title={t('settings.requests')}>{(v, put, issues, disabled) => <>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2"><Field label={t('settings.dueDays')} hint={t('settings.dueDaysHint')} error={issueOf(t, issues, 'dueDays')}>{(p) => <NumberInput {...p} disabled={disabled} min={1} limit={365} value={v.dueDays} onChange={(dueDays) => put({ dueDays })} />}</Field><Field label={t('settings.alertDays')} error={issueOf(t, issues, 'alertDays')}>{(p) => <NumberInput {...p} disabled={disabled} min={0} limit={60} value={v.alertDays} onChange={(alertDays) => put({ alertDays })} />}</Field>
           {v.dueDays > 15 && <div className="md:col-span-2"><Note tone="warn">{t('settings.dueDaysWarn')}</Note></div>}
@@ -78,6 +78,14 @@ function CustomForm({ m, c, steps, onDone }: { m: FieldModule; c: CustomRow | nu
 function StepsForm({ m, names, version, onDone }: { m: 'inventory' | 'dpia'; names: string[]; version: number; onDone(): void }) {
   const { t } = useI18n(), { run, busy, error } = useAction(), [l, set] = useState(names);
   return <form onSubmit={(e) => { e.preventDefault(); void run(() => api.put(`/admin/steps/${m}`, { names: l, version }), t('admin.saved')).then((ok) => { if (ok) onDone(); }); }} className="flex flex-col gap-3"><ErrorNote error={error} />{l.map((n, i) => <Field key={i} label={t('settings.stepN', { n: i + 1 })}>{(p) => <Text {...p} value={n} max={40} onChange={(v) => set(l.map((x, j) => (j === i ? v : x)))} />}</Field>)}<div className="flex justify-end"><Btn type="submit" kind="primary" disabled={busy || l.some((n) => !n.trim())}>{t('ui.save')}</Btn></div></form>;
+}
+/** Quando o aceite é exigido e o prazo máximo da reavaliação. Os nomes dos níveis vêm da matriz em vigor. */
+function RiskParams() {
+  const { t } = useI18n(), load = useLoad<{ matrix: RiskMatrix }>('/admin/matrix');
+  return <Loaded load={load}>{({ matrix }) => <ParamForm name="risk" title={t('settings.risk')}>{(v, put, issues, disabled) => <><p>{t('settings.riskText')}</p><div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+    <Field label={t('settings.acceptanceLevel')} error={issueOf(t, issues, 'acceptanceLevel')}>{(p) => <Select {...p} disabled={disabled} value={String(v.acceptanceLevel)} onChange={(n) => put({ acceptanceLevel: Number(n) })} options={matrix.levels.map((l, i) => ({ value: String(i + 1), label: l.name }))} />}</Field>
+    <Field label={t('settings.maxMonths', { level: matrix.levels[3]!.name })} error={issueOf(t, issues, 'maxMonths')}>{(p) => <NumberInput {...p} disabled={disabled} min={1} limit={60} value={v.maxMonths} onChange={(maxMonths) => put({ maxMonths })} />}</Field>
+    <Field label={t('settings.maxMonthsCritical', { level: matrix.levels[4]!.name })} hint={t('settings.maxMonthsHint')} error={issueOf(t, issues, 'maxMonthsCritical')}>{(p) => <NumberInput {...p} disabled={disabled} min={1} limit={60} value={v.maxMonthsCritical} onChange={(maxMonthsCritical) => put({ maxMonthsCritical })} />}</Field></div></>}</ParamForm>}</Loaded>;
 }
 function MatrixTab() { const load = useLoad<{ version: number; matrix: RiskMatrix; versions: number }>('/admin/matrix'); return <Loaded load={load}>{(d) => <MatrixEditor key={d.version} data={d} onSaved={load.reload} />}</Loaded>; }
 function MatrixEditor({ data, onSaved }: { data: { version: number; matrix: RiskMatrix }; onSaved(): void }) {

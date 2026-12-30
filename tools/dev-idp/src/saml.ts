@@ -17,7 +17,7 @@ export function createKeyPair(days = 365): KeyPair {
 
 export interface DevUser { login: string; name: string; email: string; objectId: string; groups: string[]; profile: string }
 const g = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
-export const GROUPS = { admin: g(1), officer: g(2), cgdp: g(3), staff: g(4), auditor: g(5), departmentA: g(11), departmentB: g(12) } as const;
+export const GROUPS = { admin: g(1), officer: g(2), cgdp: g(3), staff: g(4), auditor: g(5), risk: g(6), riskOwner: g(7), departmentA: g(11), departmentB: g(12) } as const;
 const user = (n: number, login: string, name: string, profile: string, groups: string[]): DevUser => ({ login, name, email: `${login}@example.com`, objectId: `10000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`, groups, profile });
 /** Pessoas fictícias, uma por perfil. */
 export const USERS: DevUser[] = [
@@ -30,6 +30,9 @@ export const USERS: DevUser[] = [
   user(7, 'substituto', 'Pessoa Encarregada Substituta', 'Encarregado (DPO)', [GROUPS.officer]),
   user(8, 'admin-2', 'Segunda Pessoa Administradora', 'Administrador', [GROUPS.admin]),
   user(9, 'sem-grupo', 'Pessoa sem Grupo', 'Sem acesso', []),
+  user(10, 'riscos', 'Pessoa de Riscos', 'Riscos (GRC)', [GROUPS.risk]),
+  user(11, 'gestor-a', 'Gestor do Departamento A', 'Responsável pelo risco', [GROUPS.riskOwner, GROUPS.departmentA]),
+  user(12, 'gestor-b', 'Gestor do Departamento B', 'Responsável pelo risco', [GROUPS.riskOwner, GROUPS.departmentB]),
 ];
 export const TENANT = '20000000-0000-4000-8000-000000000001';
 export const ISSUER = `https://sts.windows.net/${TENANT}/`;

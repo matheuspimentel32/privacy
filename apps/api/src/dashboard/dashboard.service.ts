@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { addDays, daysBetween, fromDay, type NotificationType, OPEN_REQUEST_STATUS, today, toDay } from '@csd/shared';
+import { ACCEPTANCE_WARNING_DAYS, addDays, daysBetween, fromDay, type NotificationType, OPEN_REQUEST_STATUS, today, toDay } from '@csd/shared';
 import type { Scope } from '../auth/access.js';
 import { certInfo } from '../auth/saml.service.js';
 import { actor } from '../core/context.js';
@@ -46,8 +46,17 @@ export class DashboardService {
     }
     const seen = dpiaIn(access.view.dpia), decides = access.caps.approveDpia && access.levels.dpia && !substituteOff(await this.params.get('officer'), userId);
     if (on.dpiaPending && decides) for (const d of await c.dpia.findMany({ where: { AND: [seen], current: true, status: 'PENDING', OR: [{ submittedBy: null }, { submittedBy: { not: userId } }] }, orderBy: { submittedAt: 'asc' }, take: 100 })) add('dpiaPending', d.id, d.version, `/dpias/${d.id}`, { name: d.activityName });
+    if (access.levels.dpia && (on.riskAnalysis || on.riskAcceptance || on.acceptanceDue)) for (const d of await this.dpias.inRisk()) {
+      if (on.riskAnalysis && d.can.analyze) add('riskAnalysis', d.id, d.revision, `/dpias/${d.id}`, { name: d.activityName });
+      if (on.riskAcceptance && d.can.accept) add('riskAcceptance', d.id, d.revision, `/dpias/${d.id}`, { name: d.activityName });
+      // O aviso volta a aparecer a 7 dias e no vencimento.
+      const days = d.reassessDays; if (!on.acceptanceDue || days === null || days > ACCEPTANCE_WARNING_DAYS || !(access.caps.analyzeRisk || decides || d.acceptedBy === userId)) continue;
+      add('acceptanceDue', d.id, `${d.reassessOn}:${days < 0 ? 'v' : days <= 7 ? 7 : ACCEPTANCE_WARNING_DAYS}`, `/dpias/${d.id}`, { name: d.activityName, days: Math.abs(days) }, days < 0 ? 'late' : '');
+    }
+    // Sem ninguém para aceitar, o DPIA fica parado. Só o administrador resolve, por isso o aviso não é desligável.
+    if (access.levels.admin === 2) for (const d of await this.dpias.withoutAcceptor()) add('riskNoAcceptor', d.id, '', '/administracao/seguranca', { id: d.id, department: d.department });
     // A atividade passou a "Não requer", mas o DPIA já tinha sido enviado ou aprovado.
-    if (on.dpiaDivergence && decides) for (const d of await c.dpia.findMany({ where: { AND: [seen], current: true, status: { in: ['PENDING', 'RETURNED', 'APPROVED'] }, activity: { dpiaNeed: 'NOT_REQUIRED' } }, orderBy: { id: 'desc' }, take: 100 })) add('dpiaDivergence', d.id, d.version, `/dpias/${d.id}`, { name: d.activityName });
+    if (on.dpiaDivergence && decides) for (const d of await c.dpia.findMany({ where: { AND: [seen], current: true, status: { notIn: ['DRAFT', 'CANCELED'] }, activity: { dpiaNeed: 'NOT_REQUIRED' } }, orderBy: { id: 'desc' }, take: 100 })) add('dpiaDivergence', d.id, d.version, `/dpias/${d.id}`, { name: d.activityName });
     if (on.dpiaDraft && access.levels.dpia && userId) for (const d of await c.dpia.findMany({ where: { AND: [seen], current: true, status: 'DRAFT', createdBy: userId }, orderBy: { id: 'desc' }, take: 100 })) add('dpiaDraft', d.id, '', `/dpias/${d.id}`, { name: d.activityName });
     // A devolução avisa quem fez o envio. Se essa pessoa saiu do sistema, avisa quem pode corrigir.
     const active = new Set((on.returned ? await c.appUser.findMany({ where: { active: true, deletedAt: null }, select: { id: true } }) : []).map((u) => u.id)), mine = (author: number | null) => author === userId || author === null || !active.has(author);

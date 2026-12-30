@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   ACTIVITY_OPTION_FIELDS, CAPABILITIES, DPIA_OPTION_FIELDS, FIELD_MODULES, LIST_KEYS, LOOKUP_DIMENSIONS, MARKERS, MODULES, REQUEST_STATUS,
-  ACTIVITY_STATUS, DPIA_STATUS, SIEM_FORMATS, SIEM_TARGETS, type SiemTarget, type ActivityOptionField, type DpiaOptionField, type Marker,
+  ACTIVITY_STATUS, DPIA_FILTERS, SIEM_FORMATS, SIEM_TARGETS, type SiemTarget, type ActivityOptionField, type DpiaOptionField, type Marker,
 } from './constants.js';
 import { isDay } from './dates.js';
 
@@ -61,6 +61,8 @@ export type DpiaInput = z.infer<typeof dpiaInput>;
 export const dpiaCreate = z.strictObject({ activityId: id });
 export const dpiaLink = z.strictObject({ activityId: id, replaceDraft: z.boolean().default(false), version });
 export const dpiaDecision = z.strictObject({ action: z.enum(['approve', 'return']), position: position.optional(), opinion: text(600).default(''), version });
+export const riskAnalysis = z.strictObject({ action: z.enum(['favorable', 'unfavorable']), opinion: text(600).default(''), conditions: text(600).default(''), version });
+export const riskAcceptance = z.strictObject({ action: z.enum(['accept', 'refuse']), opinion: text(600).default(''), reassessOn: z.union([z.literal(''), day]).default(''), version });
 export const reviewDecision = z.strictObject({ action: z.enum(['confirm', 'return']), note: text(300).default(''), version });
 
 /** Só o necessário para responder ao titular. Documento não é aceito. */
@@ -83,7 +85,7 @@ export const lookupQuery = z.strictObject({ dimension: z.enum(LOOKUP_DIMENSIONS)
 export const DPIA_SORT = ['startDate', 'name', 'nature', 'inherent', 'residual', 'status', 'assessedAt'] as const;
 const levelQ = digits(z.number().int().min(1).max(5)).optional();
 export const dpiaQuery = z.strictObject({
-  q, process: line(80).default(''), inherent: levelQ, residual: levelQ, highResidual: z.enum(['1']).optional(), status: z.enum(DPIA_STATUS).optional(),
+  q, process: line(80).default(''), inherent: levelQ, residual: levelQ, highResidual: z.enum(['1']).optional(), status: z.enum(DPIA_FILTERS).optional(),
   nature: z.enum(['sensitive', 'personal']).optional(), sort: z.enum(DPIA_SORT).default('startDate'), dir: z.enum(['asc', 'desc']).default('desc'), ...paging,
 });
 export const requestQuery = z.strictObject({ filter: z.enum(['open', 'done', 'all']).default('open'), due: z.enum(['1']).optional(), status: z.enum(REQUEST_STATUS).optional(), ...paging });
@@ -129,6 +131,8 @@ export const PARAMETERS = {
     // Com padrão: a cópia de configuração feita antes deste campo continua aceita.
     holderRetentionYears: z.number().int().min(1).max(30).default(10) }),
   deadlines: z.strictObject({ reviewValidityDays: z.number().int().min(1).max(3650), reviewCycleStart: optDay, reviewWarningDays: z.number().int().min(0).max(365), dpiaValidityDays: z.number().int().min(1).max(3650) }),
+  /** Menor nível residual que exige aceite e prazo máximo da reavaliação, em meses. */
+  risk: z.strictObject({ acceptanceLevel: z.number().int().min(1).max(5), maxMonths: z.number().int().min(1).max(60), maxMonthsCritical: z.number().int().min(1).max(60) }).refine((r) => r.maxMonthsCritical <= r.maxMonths, { path: ['maxMonthsCritical'] }),
   officer: z.strictObject({
     name: line(100), email, substituteName: line(100), substituteEmail: email, substituteUserId: id.nullable(), absenceStart: optDay, absenceEnd: optDay,
   }).refine((o) => !o.absenceStart || !o.absenceEnd || o.absenceStart <= o.absenceEnd, { path: ['absenceEnd'] }),
@@ -138,7 +142,7 @@ export const PARAMETERS = {
     requestsPerMinute: z.number().int().min(60).max(6000),
   }),
   audit: z.strictObject({ retentionYears: z.number().int().min(1).max(30), alertAttempts: z.number().int().min(3).max(20), alertHours: z.number().int().min(1).max(168) }),
-  notifications: z.strictObject({ requestDue: z.boolean(), dpiaPending: z.boolean(), dpiaDraft: z.boolean(), dpiaDivergence: z.boolean(), returned: z.boolean(), reviewDue: z.boolean(), certificateDue: z.boolean() }),
+  notifications: z.strictObject({ requestDue: z.boolean(), dpiaPending: z.boolean(), riskAnalysis: z.boolean(), riskAcceptance: z.boolean(), acceptanceDue: z.boolean(), dpiaDraft: z.boolean(), dpiaDivergence: z.boolean(), returned: z.boolean(), reviewDue: z.boolean(), certificateDue: z.boolean() }),
 } as const;
 export type ParameterKey = keyof typeof PARAMETERS;
 export type Parameters = { [K in ParameterKey]: z.infer<(typeof PARAMETERS)[K]> };
@@ -159,10 +163,11 @@ CSD BR
 export const DEFAULT_PARAMETERS: Parameters = {
   requests: { dueDays: 15, alertDays: 3, requireIdentity: true, replyTemplate: DEFAULT_REPLY, holderRetentionYears: 10 },
   deadlines: { reviewValidityDays: 365, reviewCycleStart: '', reviewWarningDays: 30, dpiaValidityDays: 365 },
+  risk: { acceptanceLevel: 4, maxMonths: 12, maxMonthsCritical: 6 },
   officer: { name: '', email: '', substituteName: '', substituteEmail: '', substituteUserId: null, absenceStart: '', absenceEnd: '' },
   security: { idleMinutes: 30, absoluteMinutes: 480, revalidateMinutes: 30, reauthMinutes: 5, maxExportsPerUser: 2, exportExpiryMinutes: 15, requestsPerMinute: 600 },
   audit: { retentionYears: 5, alertAttempts: 5, alertHours: 24 },
-  notifications: { requestDue: true, dpiaPending: true, dpiaDraft: true, dpiaDivergence: true, returned: true, reviewDue: true, certificateDue: true },
+  notifications: { requestDue: true, dpiaPending: true, riskAnalysis: true, riskAcceptance: true, acceptanceDue: true, dpiaDraft: true, dpiaDivergence: true, returned: true, reviewDue: true, certificateDue: true },
 };
 export const parameterUpdate = z.strictObject({ value: z.unknown(), version });
 

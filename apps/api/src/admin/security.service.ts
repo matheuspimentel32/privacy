@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type groupInput, maxLevel, MODULES, type ModuleKey, type ParameterKey, PARAMETERS, type RoleInput, type SsoInput } from '@csd/shared';
+import { CAPABILITIES, type Capability, DECISION_MODULE, DECISIONS, type groupInput, maxLevel, MODULES, type ModuleKey, type ParameterKey, PARAMETERS, type RoleInput, type SsoInput } from '@csd/shared';
 import type { z } from 'zod';
 import { certInfo, CLAIMS, normalizeCert, parseXml, SamlService } from '../auth/saml.service.js';
 import { SessionService } from '../auth/session.service.js';
@@ -11,8 +11,9 @@ import { AppError, conflict, invalid, notFound, refuse } from '../core/errors.js
 import { Params } from '../core/params.js';
 
 /** Estes grupos alteram segurança ou prazos legais e pedem reautenticação. */
-export const CRITICAL_PARAMS: readonly ParameterKey[] = ['security', 'audit', 'requests', 'deadlines', 'officer'];
+export const CRITICAL_PARAMS: readonly ParameterKey[] = ['security', 'audit', 'requests', 'deadlines', 'risk', 'officer'];
 const ADMIN_GROUP: Prisma.GroupRoleWhereInput = { role: { permissions: { some: { module: 'admin', level: 2 } } } };
+const capsOf = (r: Record<Capability, boolean>) => Object.fromEntries(CAPABILITIES.map((c) => [c, r[c]])) as Record<Capability, boolean>;
 
 @Injectable()
 export class SecurityService {
@@ -38,16 +39,15 @@ export class SecurityService {
     const rows = await this.db.client.role.findMany({ include: { permissions: true, _count: { select: { groups: true } } }, orderBy: { id: 'asc' } }), mine = actor().access.roleIds;
     return rows.map((r) => ({
       id: r.id, key: r.key, name: r.name, departmentScoped: r.departmentScoped, version: r.version, groups: r._count.groups, own: mine.includes(r.id),
-      levels: Object.fromEntries(MODULES.map((m) => [m, Math.min(maxLevel(m), r.permissions.find((p) => p.module === m)?.level ?? 0)])) as Record<ModuleKey, number>, capabilities: { reviewInventory: r.reviewInventory, approveDpia: r.approveDpia, export: r.export },
+      levels: Object.fromEntries(MODULES.map((m) => [m, Math.min(maxLevel(m), r.permissions.find((p) => p.module === m)?.level ?? 0)])) as Record<ModuleKey, number>, capabilities: capsOf(r),
     }));
   }
-  /** Travas que a tela não desliga: administrador não revisa nem aprova; painel, consulta e trilha são só leitura. */
+  /** Travas que a tela não desliga: administrador não revisa, não aprova nem aceita risco; painel, consulta e trilha são só leitura. */
   private checkRole(d: RoleInput): void {
-    if (d.levels.admin === 2 && (d.capabilities.reviewInventory || d.capabilities.approveDpia)) throw refuse('ADMIN_CANNOT_DECIDE');
+    if (d.levels.admin === 2 && DECISIONS.some((c) => d.capabilities[c])) throw refuse('ADMIN_CANNOT_DECIDE');
     if (d.levels.admin === 2 && d.departmentScoped) throw refuse('ADMIN_CANNOT_BE_SCOPED');
     for (const m of MODULES) if (d.levels[m] > maxLevel(m)) throw invalid([{ field: `levels.${m}`, code: 'INVALID' }]);
-    if (d.capabilities.reviewInventory && !d.levels.inventory) throw invalid([{ field: 'capabilities.reviewInventory', code: 'INVALID' }]);
-    if (d.capabilities.approveDpia && !d.levels.dpia) throw invalid([{ field: 'capabilities.approveDpia', code: 'INVALID' }]);
+    for (const c of DECISIONS) if (d.capabilities[c] && !d.levels[DECISION_MODULE[c]]) throw invalid([{ field: `capabilities.${c}`, code: 'INVALID' }]);
   }
   private async keepAdmin(tx: Tx): Promise<void> { if (!(await tx.groupRole.count({ where: ADMIN_GROUP }))) throw refuse('LAST_ADMIN'); }
   async saveRole(id: number | null, d: RoleInput, version?: number): Promise<{ id: number }> {
@@ -65,7 +65,7 @@ export class SecurityService {
       await tx.rolePermission.deleteMany({ where: { roleId } });
       await tx.rolePermission.createMany({ data: MODULES.map((module) => ({ roleId, module, level: d.levels[module] })) });
       if (cur?.permissions.some((p) => p.module === 'admin' && p.level === 2) && session.kind === 'sso') await this.keepAdmin(tx);
-      const flat = (x: { name: string; departmentScoped: boolean; reviewInventory: boolean; approveDpia: boolean; export: boolean }, l: Record<string, number>) => ({ name: x.name, departmentScoped: x.departmentScoped, reviewInventory: x.reviewInventory, approveDpia: x.approveDpia, export: x.export, ...l });
+      const flat = (x: { name: string; departmentScoped: boolean } & Record<Capability, boolean>, l: Record<string, number>) => ({ name: x.name, departmentScoped: x.departmentScoped, ...capsOf(x), ...l });
       log({ module: 'admin', action: cur ? 'role_updated' : 'role_created', entityType: 'role', entityId: roleId, ...diff(cur ? flat(cur, Object.fromEntries(cur.permissions.map((p) => [p.module, p.level]))) : null, flat({ ...flags, ...d.capabilities }, d.levels)), severity: 8 });
       return { id: roleId };
     });
@@ -136,7 +136,7 @@ export class SecurityService {
     if (id === actor().userId) throw refuse('OWN_USER');
     await this.db.tx(async (tx, log) => {
       await this.stillActive(tx);
-      const { count } = await tx.appUser.updateMany({ where: { id, deletedAt: null }, data: { name: null, email: null, objectId: null, active: false, deletedAt: new Date(), version: { increment: 1 } } });
+      const { count } = await tx.appUser.updateMany({ where: { id, deletedAt: null }, data: { name: null, email: null, objectId: null, groups: [], active: false, deletedAt: new Date(), version: { increment: 1 } } });
       if (!count) throw notFound();
       await tx.session.deleteMany({ where: { userId: id } });
       await tx.notification.deleteMany({ where: { userId: id } });

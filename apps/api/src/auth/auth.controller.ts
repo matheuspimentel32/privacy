@@ -96,7 +96,7 @@ export class AuthController {
     const access = await this.sessions.access(who.groups);
     if (!access.roleIds.length) return refuse('login_failure', who.groups.length ? 'no_group' : 'no_groups_claim', 'NO_ACCESS', existing?.id ?? null);
     await this.db.tx(async (tx, log) => {
-      const data = { name: who.name || null, email: who.email || null, lastLoginAt: new Date() };
+      const data = { name: who.name || null, email: who.email || null, groups: who.groups, lastLoginAt: new Date() };
       const user = await tx.appUser.upsert({ where: { objectId: who.objectId }, create: { objectId: who.objectId, ...data }, update: data });
       const id = await this.sessions.create(tx, res, { kind: 'sso', userId: user.id, groups: who.groups, nameId: who.nameId, sessionIndex: who.sessionIndex });
       log({ module: 'auth', action: request.sessionId ? 'session_revalidated' : 'login', actorUserId: user.id, actorType: 'user', actorRoles: access.roleNames, authMethod: 'saml', sessionRef: id, severity: 3 });

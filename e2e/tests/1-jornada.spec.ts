@@ -145,7 +145,22 @@ test('Encarregado aprova com ajuste, confirma a identidade e o parecer é mantid
   await page.getByLabel(/^Parecer/).fill('Risco mantido alto até a revisão.'); await page.getByRole('button', { name: 'Aprovar com ajuste' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Confirmar identidade' }).click(); await page.locator('button[value="encarregado"]').click();
   await expect(page.getByText('O que você havia preenchido foi mantido.')).toBeVisible(); await expect(page.getByLabel(/^Parecer/)).toHaveValue('Risco mantido alto até a revisão.');
-  await page.getByRole('button', { name: 'Aprovar com ajuste' }).click(); await expect(page.getByText('DPIA aprovado.')).toBeVisible(); await expect(page.getByText('de Baixo para Alto')).toBeVisible();
+  await page.getByRole('button', { name: 'Aprovar com ajuste' }).click(); await expect(page.getByText('O DPIA seguiu para a análise de riscos.')).toBeVisible(); await expect(page.getByText('de Baixo para Alto')).toBeVisible(); await expect(page.getByText('Aguardando análise de riscos').first()).toBeVisible();
+});
+
+test('risco Alto passa por GRC e pelo aceite do departamento, com identidade confirmada', async ({ page }) => {
+  const confirm = async (who: string) => { await page.getByRole('dialog').getByRole('button', { name: 'Confirmar identidade' }).click(); await page.locator(`button[value="${who}"]`).click(); await expect(page.getByText('O que você havia preenchido foi mantido.')).toBeVisible(); }, leave = () => page.context().clearCookies();
+  // GRC chega pelo indicador do Painel e não vê Titulares.
+  await login(page, 'riscos'); await expect(page.getByRole('link', { name: 'Titulares' })).toHaveCount(0); await page.getByRole('link', { name: /Aguardando análise de riscos/ }).click(); await page.getByRole('link', { name: 'PONTO FICTÍCIO' }).click();
+  const good = page.getByRole('button', { name: 'Parecer favorável' }); await expect(good).toBeDisabled(); await page.getByLabel(/^Parecer de GRC/).fill('Risco conhecido e acompanhado.'); await page.getByLabel(/^Condições/).fill('Revisar o controle em 90 dias.');
+  await accessible(page, 'análise de riscos'); await fits(page, 'análise de riscos'); await good.click(); await confirm('riscos'); await good.click(); await expect(page.getByText('O DPIA seguiu para o aceite do risco.')).toBeVisible(); await expect(good).toHaveCount(0); await leave();
+  // Quem aceita vê os dois pareceres antes e informa a data dentro do prazo.
+  await login(page, 'gestor-a', '/dpias?status=RISK_ACCEPTANCE'); await page.getByRole('link', { name: 'PONTO FICTÍCIO' }).click(); const box = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Aceite do risco', exact: true }) }), ok = page.getByRole('button', { name: 'Aceitar o risco' });
+  for (const x of ['Risco mantido alto até a revisão.', 'Risco conhecido e acompanhado.', 'Revisar o controle em 90 dias.', 'Controle de senha', 'Alto']) await expect(box.getByText(x).first()).toBeVisible();
+  await page.getByLabel(/^Justificativa/).fill('Aceito até a troca do controle.'); await page.getByLabel(/^Data de reavaliação/).fill('2099-01-01'); await expect(page.getByText('Escolha uma data futura, dentro do prazo máximo.')).toBeVisible(); await expect(ok).toBeDisabled();
+  await page.getByLabel(/^Data de reavaliação/).fill(new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10)); await accessible(page, 'aceite do risco'); await page.setViewportSize({ width: 390, height: 800 }); await fits(page, 'aceite do risco no celular'); await page.setViewportSize({ width: 1366, height: 900 });
+  await ok.click(); await confirm('gestor-a'); await ok.click(); await expect(page.getByText('Risco aceito. DPIA aprovado.')).toBeVisible(); await expect(page.getByText('Aprovado com risco aceito').first()).toBeVisible();
+  await page.goto('/'); await expect(page.getByRole('link', { name: /Aceites vencidos ou a vencer em 30 dias/ })).toContainText('1');
 });
 
 test('titulares: CPF recusado, identidade antes da resposta, réplica reabre', async ({ page }) => {

@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  addDays, daysBetween, DEFAULT_MATRIX, DPIA_OPTION_FIELDS, DPIA_LISTED_FIELDS, DPIA_SINGLE_FIELDS, DRAFT_STALLED_DAYS, type DpiaInput, dpiaMissing, type dpiaLink, type DpiaOptionField, type dpiaQuery, fold, fromDay, isPosition, levelOf, listOfField, type Parameters, type Position,
+  ACCEPTANCE_WARNING_DAYS, addDays, addMonths, daysBetween, DEFAULT_MATRIX, DPIA_DONE, DPIA_LOCKED, type DpiaStatus, OPINION_MIN, type riskAcceptance, type riskAnalysis, DPIA_OPTION_FIELDS, DPIA_LISTED_FIELDS, DPIA_SINGLE_FIELDS, DRAFT_STALLED_DAYS, type DpiaInput, dpiaMissing, type dpiaLink, type DpiaOptionField, type dpiaQuery, fold, fromDay, isPosition, levelOf, listOfField, type Parameters, type Position,
   residualAllowed, type RiskMatrix, today, toDay,
 } from '@csd/shared';
 import type { z } from 'zod';
 import { OptionsService } from '../admin/options.service.js';
 import { inScope } from '../auth/access.js';
+import { SessionService } from '../auth/session.service.js';
 import { diff, type AuditInput } from '../core/audit.js';
 import { actor } from '../core/context.js';
 import { Db, mustChange, type Prisma, type Tx } from '../core/db.js';
@@ -13,7 +14,7 @@ import { AppError, invalid, notFound, refuse } from '../core/errors.js';
 import { Params } from '../core/params.js';
 import { people, upper } from '../inventory/inventory.service.js';
 import { InventoryReader } from '../inventory/reader.js';
-import { DpiaLink, dpiaIn } from './link.js';
+import { DpiaLink, dpiaIn, shownStatus } from './link.js';
 
 const place = { select: { id: true, name: true, dpiaNeed: true, process: { select: { name: true, departmentId: true, department: { select: { name: true } } } } } } as const;
 const include = { activity: place, options: { orderBy: { position: 'asc' }, include: { item: true } }, decisions: { orderBy: { id: 'asc' }, include: { matrix: true } } } satisfies Prisma.DpiaInclude;
@@ -26,7 +27,21 @@ export async function currentMatrix(tx: Tx): Promise<{ id: number | null; matrix
   return m ? { id: m.id, matrix: m.matrix as unknown as RiskMatrix } : { id: null, matrix: DEFAULT_MATRIX };
 }
 type Rated = Pick<Row, 'status' | 'inherentP' | 'inherentI' | 'residualP' | 'residualI'> & { decisions: (Pick<Row['decisions'][number], 'decision' | 'inherentLevel' | 'residualLevel'> & { matrix: { matrix: Prisma.JsonValue } | null | undefined })[] };
-const approval = <T extends Rated>(d: T) => (d.status === 'APPROVED' ? d.decisions.findLast((x) => x.decision === 'APPROVED' || x.decision === 'ADJUSTED') : undefined);
+/** A decisão do Encarregado vale enquanto o DPIA não é devolvido. */
+const approval = <T extends Rated>(d: T) => (['APPROVED', 'RISK_ANALYSIS', 'RISK_ACCEPTANCE', 'ACCEPTED'].includes(d.status) ? d.decisions.findLast((x) => x.decision === 'APPROVED' || x.decision === 'ADJUSTED') : undefined);
+
+type Steps = { submittedBy: number | null; decisions: { decision: string; actorId: number | null; reassessOn: Date | null }[] };
+/** Quem já participou deste envio: quem enviou, o Encarregado e GRC. Cada etapa pede outra pessoa. */
+const involved = (d: Steps): (number | null)[] => {
+  const now = d.decisions.slice(d.decisions.findLastIndex((x) => x.decision === 'SUBMITTED') + 1);
+  return [d.submittedBy, ...now.filter((x) => ['APPROVED', 'ADJUSTED', 'RISK_FAVORABLE'].includes(x.decision)).map((x) => x.actorId)];
+};
+const accepted = (d: Steps & { status: string }) => (d.status === 'ACCEPTED' ? d.decisions.findLast((x) => x.decision === 'RISK_ACCEPTED') : undefined);
+/** Data de reavaliação do aceite, dias que faltam e situação exibida. */
+const reassess = (d: Steps & { status: string }) => {
+  const at = accepted(d)?.reassessOn, on = at ? toDay(at) : null;
+  return { reassessOn: on, reassessDays: on ? daysBetween(today(), on) : null, status: shownStatus(d.status, at) };
+};
 
 /** O substituto só decide na ausência registrada do Encarregado. */
 export const substituteOff = (o: Parameters['officer'], userId: number | null): boolean => {
@@ -36,7 +51,7 @@ export const substituteOff = (o: Parameters['officer'], userId: number | null): 
 
 @Injectable()
 export class DpiaService {
-  constructor(@Inject(Db) private readonly db: Db, @Inject(OptionsService) private readonly options: OptionsService, @Inject(Params) private readonly params: Params, @Inject(InventoryReader) private readonly reader: InventoryReader, @Inject(DpiaLink) private readonly links: DpiaLink) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(OptionsService) private readonly options: OptionsService, @Inject(Params) private readonly params: Params, @Inject(InventoryReader) private readonly reader: InventoryReader, @Inject(DpiaLink) private readonly links: DpiaLink, @Inject(SessionService) private readonly sessions: SessionService) {}
 
   private where(): Prisma.DpiaWhereInput { return dpiaIn(actor().access.view.dpia); }
 
@@ -51,11 +66,11 @@ export class DpiaService {
     return { inherent: badge(position(d.inherentP, d.inherentI), a?.inherentLevel), residual: badge(position(d.residualP, d.residualI), a?.residualLevel), matrix };
   }
   private async summaries(where: Prisma.DpiaWhereInput) {
-    const tx = this.db.client, { matrix } = await currentMatrix(tx), p = await this.params.get('deadlines'), now = today(), { access, userId } = actor(), off = substituteOff(await this.params.get('officer'), userId);
+    const tx = this.db.client, { matrix } = await currentMatrix(tx), p = await this.params.get('deadlines'), now = today(), { access, userId } = actor(), off = substituteOff(await this.params.get('officer'), userId), { acceptanceLevel } = await this.params.get('risk');
     // A lista não precisa dos textos nem de todos os itens. Cada matriz é lida uma vez, não uma por decisão.
     const found = await tx.dpia.findMany({ where: { AND: [this.where(), { current: true }, where] }, select: {
       id: true, seriesId: true, revision: true, processName: true, activityName: true, startDate: true, departmentId: true, inherentP: true, inherentI: true, residualP: true, residualI: true, status: true, submittedBy: true, activityId: true, updatedAt: true, activity: { select: { process: { select: { departmentId: true } } } },
-      options: { where: { field: 'sensitiveData' }, select: { field: true } }, decisions: { where: { decision: { in: ['APPROVED', 'ADJUSTED'] } }, orderBy: { id: 'asc' }, select: { decision: true, inherentLevel: true, residualLevel: true, matrixId: true } },
+      options: { where: { field: 'sensitiveData' }, select: { field: true } }, decisions: { where: { decision: { in: ['SUBMITTED', 'APPROVED', 'ADJUSTED', 'RISK_FAVORABLE', 'RISK_ACCEPTED'] } }, orderBy: { id: 'asc' }, select: { decision: true, actorId: true, reassessOn: true, inherentLevel: true, residualLevel: true, matrixId: true } },
     } });
     const matrices = new Map((await tx.riskMatrixVersion.findMany({ where: { id: { in: [...new Set(found.flatMap((d) => d.decisions.flatMap((x) => x.matrixId ?? [])))] } } })).map((x) => [x.id, x]));
     const rows = found.map((d) => ({ ...d, decisions: d.decisions.map((x) => ({ ...x, matrix: x.matrixId ? matrices.get(x.matrixId) : null })) }));
@@ -66,16 +81,31 @@ export class DpiaService {
       return {
         id: d.id, processName: d.processName, activityName: d.activityName, sensitive: d.options.length > 0, startDate: d.startDate ? toDay(d.startDate) : null,
         inherent: badge(v.inherent), residual: badge(v.residual), linked: d.activityId !== null, stalledDays: idle >= DRAFT_STALLED_DAYS ? idle : null,
-        status: d.status, revision: d.revision, assessedAt, expired: !!assessedAt && daysBetween(now, addDays(assessedAt, p.dpiaValidityDays)) < 0,
-        can: { edit: !['PENDING', 'CANCELED'].includes(d.status) && inScope(access.edit.dpia, owner(d)), decide: d.status === 'PENDING' && access.caps.approveDpia && d.submittedBy !== userId && !off },
+        ...reassess(d), withoutAcceptance: d.status === 'APPROVED' && (v.residual?.level ?? 0) >= acceptanceLevel, acceptedBy: accepted(d)?.actorId ?? null,
+        revision: d.revision, assessedAt, expired: !!assessedAt && daysBetween(now, addDays(assessedAt, p.dpiaValidityDays)) < 0,
+        can: { edit: !DPIA_LOCKED.includes(d.status) && inScope(access.edit.dpia, owner(d)), ...this.riskSteps(d), decide: d.status === 'PENDING' && access.caps.approveDpia && d.submittedBy !== userId && !off },
       };
     });
   }
+  /** O que a pessoa pode fazer na análise e no aceite. Aceitar vale só para o próprio departamento, qualquer que seja o alcance do perfil. */
+  private riskSteps(d: Steps & { status: string; departmentId: number | null; activity: { process: { departmentId: number } } | null }) {
+    const { access, userId } = actor(), other = userId !== null && !involved(d).includes(userId), dep = owner(d);
+    return { analyze: d.status === 'RISK_ANALYSIS' && access.caps.analyzeRisk && other, accept: d.status === 'RISK_ACCEPTANCE' && access.caps.acceptRisk && other && dep !== null && access.departmentIds.includes(dep) };
+  }
+  /** DPIAs parados: ninguém do departamento pode aceitar o risco, ou só quem já participou de outra etapa. */
+  async withoutAcceptor(id?: number): Promise<{ id: number; department: string }[]> {
+    const waiting = await this.db.client.dpia.findMany({ where: { ...(id ? { id } : {}), current: true, status: 'RISK_ACCEPTANCE' }, include: { decisions: { orderBy: { id: 'asc' } }, activity: place, department: { select: { name: true } } } });
+    if (!waiting.length) return [];
+    const people = (await this.sessions.everyone()).filter((p) => p.access.caps.acceptRisk);
+    return waiting.filter((d) => { const dep = owner(d), out = involved(d); return dep === null || !people.some((p) => p.access.departmentIds.includes(dep) && inScope(p.access.view.dpia, dep) && !out.includes(p.id)); }).map((d) => ({ id: d.id, department: d.activity?.process.department.name ?? d.department?.name ?? '—' }));
+  }
+  /** DPIAs nas etapas de risco ou com risco aceito, para os avisos. */
+  inRisk() { return this.summaries({ status: { in: ['RISK_ANALYSIS', 'RISK_ACCEPTANCE', 'ACCEPTED'] } }); }
   async list(q: z.output<typeof dpiaQuery>) {
     // Cancelado só aparece quando é pedido.
     const all = await this.summaries({ status: q.status === 'CANCELED' ? 'CANCELED' : { not: 'CANCELED' } }), k = fold(q.q);
     const hit = all.filter((d) => (!k || fold(d.activityName).includes(k) || fold(d.processName).includes(k)) && (!q.process || d.processName === q.process) && (!q.inherent || d.inherent?.level === q.inherent)
-      && (!q.residual || d.residual?.level === q.residual) && (!q.highResidual || (d.residual?.level ?? 0) >= 4) && (!q.status || d.status === q.status) && (!q.nature || d.sensitive === (q.nature === 'sensitive')));
+      && (!q.residual || d.residual?.level === q.residual) && (!q.highResidual || (d.residual?.level ?? 0) >= 4) && (!q.status || (q.status === 'NO_ACCEPTANCE' ? d.withoutAcceptance : q.status === 'ACCEPTANCE_DUE' ? d.reassessDays !== null && d.reassessDays <= ACCEPTANCE_WARNING_DAYS : d.status === q.status)) && (!q.nature || d.sensitive === (q.nature === 'sensitive')));
     const key: Record<typeof q.sort, (d: (typeof all)[number]) => string | number> = {
       // Rascunho ainda sem data de início fica no topo da ordem inicial, à vista de quem precisa preencher.
       startDate: (d) => d.startDate ?? '9999', name: (d) => `${d.processName} ${d.activityName}`, nature: (d) => Number(d.sensitive), inherent: (d) => d.inherent?.level ?? 0, residual: (d) => d.residual?.level ?? 0, status: (d) => d.status, assessedAt: (d) => d.assessedAt ?? '',
@@ -88,7 +118,7 @@ export class DpiaService {
       processes: [...new Set(all.map((d) => d.processName))].sort((a, b) => a.localeCompare(b, 'pt-BR')), matrix: (await currentMatrix(this.db.client)).matrix,
     };
   }
-  async stats() { const l = await this.summaries({ status: { notIn: ['DRAFT', 'CANCELED'] } }); return { high: l.filter((d) => (d.residual?.level ?? 0) >= 4).length, pending: l.filter((d) => d.status === 'PENDING').length }; }
+  async stats() { const l = await this.summaries({ status: { notIn: ['DRAFT', 'CANCELED'] } }); return { high: l.filter((d) => (d.residual?.level ?? 0) >= 4).length, pending: l.filter((d) => d.status === 'PENDING').length, analysis: l.filter((d) => d.status === 'RISK_ANALYSIS').length, acceptance: l.filter((d) => d.status === 'RISK_ACCEPTANCE').length, acceptanceDue: l.filter((d) => d.reassessDays !== null && d.reassessDays <= ACCEPTANCE_WARNING_DAYS).length }; }
 
   private async find(id: number, tx: Tx = this.db.client): Promise<Row> {
     const d = await tx.dpia.findFirst({ where: { AND: [{ id }, this.where()] }, include });
@@ -108,17 +138,19 @@ export class DpiaService {
     const names = await people(tx, series.flatMap((s) => s.decisions.map((x) => x.actorId))), custom = await this.options.customOf('dpia', [id]);
     const levelName = (x: (typeof series)[number]['decisions'][number], n: number | null) => (n ? (((x.matrix?.matrix as unknown as RiskMatrix | undefined) ?? matrix).levels[n - 1]?.name ?? null) : null);
     const edit = d.current && inScope(access.edit.dpia, owner(d)), [activity] = d.activityId && d.current ? await this.reader.load('all', { id: d.activityId }) : [];
+    const { acceptanceLevel } = await this.params.get('risk'), steps = d.current ? this.riskSteps(d) : { analyze: false, accept: false }, turn = d.current && ((d.status === 'RISK_ANALYSIS' && access.caps.analyzeRisk) || (d.status === 'RISK_ACCEPTANCE' && access.caps.acceptRisk));
     const waiting = d.status === 'PENDING' && access.caps.approveDpia, off = waiting && substituteOff(await this.params.get('officer'), userId);
     return {
-      id: d.id, version: d.version, revision: d.revision, current: d.current, status: d.status, processName: d.processName, activityName: d.activityName, startDate: d.startDate ? toDay(d.startDate) : '', role: d.role,
+      id: d.id, version: d.version, revision: d.revision, current: d.current, ...reassess(d), processName: d.processName, activityName: d.activityName, startDate: d.startDate ? toDay(d.startDate) : '', role: d.role,
       internationalTransfer: d.internationalTransfer, allDataNecessary: d.allDataNecessary, justification: d.justification, inherent: v.inherent, residual: v.residual, matrix: v.matrix,
       options: Object.fromEntries(DPIA_OPTION_FIELDS.map((f) => [f, d.options.filter((o) => o.field === f).map((o) => ({ id: o.itemId, name: o.item.name, marker: o.item.marker, status: o.item.status }))])),
       custom: custom.get(id) ?? [],
+      acceptance: { level: acceptanceLevel, limit: steps.accept ? await this.limit(v.residual!.level) : null, missing: d.status === 'RISK_ACCEPTANCE' && d.current && (await this.withoutAcceptor(id)).length > 0, without: d.status === 'APPROVED' && (v.residual?.level ?? 0) >= acceptanceLevel },
       activity: d.activity && { id: d.activity.id, name: d.activity.name, processName: d.activity.process.name, departmentName: d.activity.process.department.name, need: d.activity.dpiaNeed, open: inScope(access.view.inventory, d.activity.process.departmentId) },
       changed: activity && d.status !== 'CANCELED' ? (await this.links.changes(tx, d, activity)).fields : [],
-      history: series.flatMap((s) => s.decisions.map((x) => ({ revision: s.revision, kind: x.decision, opinion: x.opinion, bySubstitute: x.bySubstitute, level: levelName(x, x.residualLevel), previous: levelName(x, x.previousLevel), at: x.createdAt, by: x.actorId ? (names.get(x.actorId) ?? null) : null }))),
-      revisions: series.map((s) => ({ id: s.id, revision: s.revision, status: s.status })),
-      can: { edit: edit && !['PENDING', 'CANCELED'].includes(d.status), refresh: edit && d.status === 'DRAFT', link: edit && d.activityId === null, decide: waiting && !off && d.submittedBy !== userId, selfSubmitted: waiting && d.submittedBy === userId, substituteOff: off && d.submittedBy !== userId },
+      history: series.flatMap((s) => s.decisions.map((x) => ({ revision: s.revision, kind: x.decision, opinion: x.opinion, conditions: x.conditions, reassessOn: x.reassessOn ? toDay(x.reassessOn) : null, bySubstitute: x.bySubstitute, level: levelName(x, x.residualLevel), previous: levelName(x, x.previousLevel), at: x.createdAt, by: x.actorId ? (names.get(x.actorId) ?? null) : null }))),
+      revisions: series.map((s) => ({ id: s.id, revision: s.revision, status: s.status as DpiaStatus })),
+      can: { ...steps, sameStep: turn && involved(d).includes(userId), otherDepartment: turn && d.status === 'RISK_ACCEPTANCE' && !involved(d).includes(userId) && !steps.accept, edit: edit && !DPIA_LOCKED.includes(d.status), refresh: edit && d.status === 'DRAFT', link: edit && d.activityId === null, decide: waiting && !off && d.submittedBy !== userId, selfSubmitted: waiting && d.submittedBy === userId, substituteOff: off && d.submittedBy !== userId },
     };
   }
 
@@ -155,7 +187,7 @@ export class DpiaService {
     if (d.version === undefined) throw invalid([{ field: 'version', code: 'REQUIRED' }]);
     let id = old.id;
     if (reassess) {
-      mustChange(await tx.dpia.updateMany({ where: { id, version: d.version, status: 'APPROVED', current: true }, data: { current: false, version: { increment: 1 } } }));
+      mustChange(await tx.dpia.updateMany({ where: { id, version: d.version, status: old.status, current: true }, data: { current: false, version: { increment: 1 } } }));
       id = (await tx.dpia.create({ data: { ...data, seriesId: old.seriesId, revision: old.revision + 1, activityId: old.activityId, source: old.source, departmentId: old.departmentId, createdBy: userId } })).id;
     } else {
       mustChange(await tx.dpia.updateMany({ where: { id, version: d.version, status: old.status, current: true }, data: { ...data, version: { increment: 1 } } }));
@@ -231,10 +263,10 @@ export class DpiaService {
     return this.db.tx(async (tx, log) => {
       const cur = await this.find(id, tx);
       if (!inScope(actor().access.edit.dpia, owner(cur)) || !cur.current) throw notFound();
-      if (cur.status === 'PENDING') throw refuse('DPIA_PENDING');
       if (cur.status === 'CANCELED') throw refuse('DPIA_CANCELED');
+      if (DPIA_LOCKED.includes(cur.status)) throw refuse('DPIA_PENDING');
       if (d.draft && cur.status !== 'DRAFT') throw refuse('DPIA_NOT_DRAFT');
-      return { id: await this.write(tx, log, d, cur, cur.status === 'APPROVED') };
+      return { id: await this.write(tx, log, d, cur, DPIA_DONE.includes(cur.status)) };
     });
   }
 
@@ -258,13 +290,54 @@ export class DpiaService {
       const current = await currentMatrix(tx), matrix = current.matrix;
       let matrixId = current.id;
       const level = levelOf(matrix, pos), before = levelOf(matrix, proposed);
+      // Residual a partir do nível configurado: a decisão do Encarregado não conclui, e o parecer dele é lido por GRC e por quem aceita.
+      const needs = approve && level >= (await this.params.get('risk', tx)).acceptanceLevel, status = !approve ? 'RETURNED' : needs ? 'RISK_ANALYSIS' : 'APPROVED';
+      if (needs && d.opinion.length < OPINION_MIN) throw invalid([{ field: 'opinion', code: 'TOO_SHORT' }]);
       if (approve && level >= 4 && !recentAuth(reauthMinutes)) throw new AppError('REAUTH_REQUIRED', 403);
       if (approve && matrixId === null) matrixId = (await tx.riskMatrixVersion.create({ data: { matrix: matrix as unknown as Prisma.InputJsonValue } })).id;
       mustChange(await tx.dpia.updateMany({ where: { id, version: d.version, status: 'PENDING', current: true, OR: [{ submittedBy: null }, { submittedBy: { not: userId } }] },
-        data: { status: approve ? 'APPROVED' : 'RETURNED', version: { increment: 1 }, ...(approve ? { residualP: pos.p, residualI: pos.i, approvedAt: new Date() } : {}) } }));
+        data: { status, version: { increment: 1 }, ...(approve ? { residualP: pos.p, residualI: pos.i } : {}), ...(approve && !needs ? { approvedAt: new Date() } : {}) } }));
       const decision = approve ? (adjusted ? 'ADJUSTED' : 'APPROVED') : 'RETURNED';
       await tx.dpiaDecision.create({ data: { dpiaId: id, decision, opinion: d.opinion, actorId: userId, bySubstitute, ...(approve ? { inherentLevel: levelOf(matrix, inherent), residualP: pos.p, residualI: pos.i, residualLevel: level, matrixId, ...(adjusted ? { previousLevel: before } : {}) } : {}) } });
-      log({ module: 'dpia', action: approve ? 'dpia_approved' : 'dpia_returned', entityType: 'dpia', entityId: id, actorType: bySubstitute ? 'substitute' : 'user', before: { status: 'PENDING', residual: `${proposed.p}x${proposed.i}` }, after: { status: approve ? 'APPROVED' : 'RETURNED', ...(approve ? { residual: `${pos.p}x${pos.i}`, level, matrixId } : {}) }, severity: approve && level >= 4 ? 6 : 4 });
+      log({ module: 'dpia', action: approve ? 'dpia_approved' : 'dpia_returned', entityType: 'dpia', entityId: id, actorType: bySubstitute ? 'substitute' : 'user', before: { status: 'PENDING', residual: `${proposed.p}x${proposed.i}` }, after: { status, ...(approve ? { residual: `${pos.p}x${pos.i}`, level, matrixId } : {}) }, severity: approve && level >= 4 ? 6 : 4 });
+      return { id };
+    });
+  }
+  /* ---------- Análise de GRC e aceite do risco ---------- */
+  /** Última data de reavaliação permitida para o nível residual. */
+  private async limit(level: number, tx?: Tx): Promise<string> { const r = await this.params.get('risk', tx); return addMonths(today(), level === 5 ? r.maxMonthsCritical : r.maxMonths); }
+  private async denyStep(action: string, id: number, reason: string, code: string): Promise<never> {
+    await this.db.log({ module: 'dpia', action, entityType: 'dpia', entityId: id, result: 'denied', reason, severity: 6 });
+    throw refuse(code);
+  }
+  /** Parecer de GRC. Favorável segue para o aceite; desfavorável devolve para ajuste. */
+  async analyzeRisk(id: number, d: z.output<typeof riskAnalysis>): Promise<{ id: number }> {
+    const { userId } = actor(), cur = await this.find(id), ok = d.action === 'favorable';
+    if (cur.status !== 'RISK_ANALYSIS' || !cur.current) throw new AppError('CONFLICT', 409);
+    if (involved(cur).includes(userId)) return this.denyStep('dpia_risk_analyzed', id, 'same_person', 'SAME_PERSON');
+    if (d.opinion.length < OPINION_MIN) throw invalid([{ field: 'opinion', code: 'TOO_SHORT' }]);
+    return this.db.tx(async (tx, log) => {
+      const status = ok ? 'RISK_ACCEPTANCE' : 'RETURNED';
+      mustChange(await tx.dpia.updateMany({ where: { id, version: d.version, status: 'RISK_ANALYSIS', current: true }, data: { status, version: { increment: 1 } } }));
+      await tx.dpiaDecision.create({ data: { dpiaId: id, decision: ok ? 'RISK_FAVORABLE' : 'RISK_UNFAVORABLE', opinion: d.opinion, conditions: ok ? d.conditions : '', actorId: userId } });
+      log({ module: 'dpia', action: 'dpia_risk_analyzed', entityType: 'dpia', entityId: id, before: { status: 'RISK_ANALYSIS' }, after: { status, favorable: ok, conditions: ok && !!d.conditions }, severity: 5 });
+      return { id };
+    });
+  }
+  /** Aceite ou recusa do risco, em nome do departamento dono do processo. */
+  async acceptRisk(id: number, d: z.output<typeof riskAcceptance>): Promise<{ id: number }> {
+    const { access, userId } = actor(), cur = await this.find(id), ok = d.action === 'accept', dep = owner(cur), action = ok ? 'dpia_risk_accepted' : 'dpia_risk_refused';
+    if (cur.status !== 'RISK_ACCEPTANCE' || !cur.current) throw new AppError('CONFLICT', 409);
+    if (dep === null || !access.departmentIds.includes(dep)) return this.denyStep(action, id, 'other_department', 'RISK_OTHER_DEPARTMENT');
+    if (involved(cur).includes(userId)) return this.denyStep(action, id, 'same_person', 'SAME_PERSON');
+    if (d.opinion.length < OPINION_MIN) throw invalid([{ field: 'opinion', code: 'TOO_SHORT' }]);
+    const level = approval(cur)!.residualLevel!;
+    if (ok && (d.reassessOn <= today() || d.reassessOn > (await this.limit(level)))) throw invalid([{ field: 'reassessOn', code: d.reassessOn ? 'REASSESS_RANGE' : 'REQUIRED' }]);
+    return this.db.tx(async (tx, log) => {
+      const status = ok ? 'ACCEPTED' : 'RETURNED';
+      mustChange(await tx.dpia.updateMany({ where: { id, version: d.version, status: 'RISK_ACCEPTANCE', current: true }, data: { status, version: { increment: 1 }, ...(ok ? { approvedAt: new Date() } : {}) } }));
+      await tx.dpiaDecision.create({ data: { dpiaId: id, decision: ok ? 'RISK_ACCEPTED' : 'RISK_REFUSED', opinion: d.opinion, reassessOn: ok ? fromDay(d.reassessOn) : null, actorId: userId } });
+      log({ module: 'dpia', action, entityType: 'dpia', entityId: id, before: { status: 'RISK_ACCEPTANCE' }, after: { status, departmentId: dep, ...(ok ? { level, reassessOn: d.reassessOn } : {}) }, severity: 6 });
       return { id };
     });
   }

@@ -12,7 +12,7 @@ const CONFIG = ['optionList', 'optionItem', 'customField', 'fieldConfig', 'stepL
 const RECORDS = ['department', 'process', 'activity', 'activityOption', 'activityReview', 'dpia', 'dpiaOption', 'dpiaDecision', 'subjectRequest', 'subjectInteraction', 'customValue'] as const;
 type Table = (typeof CONFIG)[number] | (typeof RECORDS)[number];
 /** Muda quando a estrutura das tabelas copiadas muda. A cópia de outra versão é recusada. */
-const VERSION = 3;
+const VERSION = 4;
 interface Backup { format: 'csd-privacy'; version: number; kind: 'full' | 'config'; createdAt: string; author: number | null; data: Partial<Record<Table, Rows>>; keyId: string; hmac: string }
 interface Delegate { findMany(a?: unknown): Promise<Rows>; createMany(a: { data: Rows; skipDuplicates?: boolean }): Promise<unknown>; deleteMany(): Promise<unknown>; count(): Promise<number> }
 const table = (tx: Tx, t: Table): Delegate => tx[t] as unknown as Delegate;
@@ -72,6 +72,8 @@ export class BackupService {
   private async full(tx: Tx, data: Backup['data']): Promise<void> {
     const links = await tx.groupDepartment.findMany({ include: { department: true } }), officer = await tx.parameter.findUnique({ where: { key: 'officer' } });
     await tx.groupDepartment.deleteMany();
+    // O aceite de risco não é excluído no uso normal. Vale só nesta transação.
+    await tx.$executeRaw`SET LOCAL csd.restore = 'on'`;
     for (const t of [...RECORDS].reverse()) await table(tx, t).deleteMany();
     for (const t of ['customField', 'optionItem', 'fieldConfig', 'stepLabel', 'parameter', 'riskMatrixVersion'] as const) await table(tx, t).deleteMany();
     for (const t of [...CONFIG, ...RECORDS]) {
