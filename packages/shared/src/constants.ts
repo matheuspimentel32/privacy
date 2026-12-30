@@ -35,8 +35,16 @@ export type Marker = keyof typeof MARKERS;
 export const FIELD_MODULES = ['inventory', 'dpia', 'requests'] as const;
 export type FieldModule = (typeof FIELD_MODULES)[number];
 
-interface FieldDef { key: string; step: number; list?: ListKey; required: boolean; locked: boolean }
+/** Garantias que autorizam a transferência internacional (LGPD, art. 33, e Resolução CD/ANPD nº 19/2024). */
+export const MECHANISMS = ['RECOGNIZED', 'STANDARD_CLAUSES', 'SPECIFIC_CLAUSES', 'GROUP_RULES', 'CONSENT', 'OTHER', 'UNKNOWN'] as const;
+export type Mechanism = (typeof MECHANISMS)[number];
+/** Garantias que dependem de contrato ou norma escrita: a referência é obrigatória. */
+export const CONTRACT_MECHANISMS: readonly Mechanism[] = ['STANDARD_CLAUSES', 'SPECIFIC_CLAUSES', 'GROUP_RULES'];
+
+/** `text`: só nome e ajuda editáveis. O valor fica em outro lugar, e a regra é própria. */
+interface FieldDef { key: string; step: number; list?: ListKey; required: boolean; locked: boolean; text?: true }
 const f = (key: string, step: number, required: boolean, locked = false, list?: ListKey): FieldDef => ({ key, step, required, locked, ...(list ? { list } : {}) });
+const words = (key: string, step: number, required = false): FieldDef => ({ key, step, required, locked: true, text: true });
 
 /** Campos padrão. `locked` não pode ser ocultado nem deixar de ser obrigatório (seção 14.1). Etapa -1: cabeçalho. */
 export const FIELDS: Record<FieldModule, readonly FieldDef[]> = {
@@ -46,6 +54,7 @@ export const FIELDS: Record<FieldModule, readonly FieldDef[]> = {
     f('role', 1, true), f('purposes', 1, true, false, 'purposes'), f('essential', 1, true),
     f('nonEssentialData', 1, false, false), f('nonEssentialReasons', 1, true, false, 'nonEssentialReasons'), f('legalBases', 1, true, false, 'legalBases'),
     f('sources', 2, false, false, 'sources'), f('systems', 2, false, false, 'systems'), f('locations', 2, false, false, 'locations'),
+    words('transfers', 2), words('transferCountry', 2, true), words('transferMechanism', 2, true), ...MECHANISMS.map((m) => words(`mechanism.${m}`, 2)), words('transferContract', 2), words('transferExplanation', 2),
     f('sharing', 3, false, false, 'sharing'), f('accessMeans', 3, false, false, 'accessMeans'),
     f('retention', 4, false, false, 'retentionInventory'), f('disposal', 4, false), f('controls', 4, false, false, 'controls'),
     f('encryption', 4, false), f('dpiaNeed', 4, false),
@@ -111,10 +120,12 @@ export const REQUEST_STATUS = ['RECEIVED', 'IN_ANALYSIS', 'ANSWERED', 'CLOSED'] 
 export type RequestStatus = (typeof REQUEST_STATUS)[number];
 export const OPEN_REQUEST_STATUS: readonly RequestStatus[] = ['RECEIVED', 'IN_ANALYSIS'];
 
-export const LOOKUP_DIMENSIONS = ['personalData', 'sensitiveData', 'systems', 'legalBases', 'sources', 'subjects', 'sharing'] as const;
+export const LOOKUP_DIMENSIONS = ['personalData', 'sensitiveData', 'systems', 'legalBases', 'sources', 'subjects', 'sharing', 'locations'] as const;
 export type LookupDimension = (typeof LOOKUP_DIMENSIONS)[number];
+/** Colunas da transferência internacional, que não são lista. */
+export type LookupColumn = ActivityOptionField | 'transferMechanism' | 'transferContract';
 /** Resumos e colunas por dimensão (seção 11). */
-export const LOOKUP: Record<LookupDimension, { summaries: ActivityOptionField[]; columns: ActivityOptionField[] }> = {
+export const LOOKUP: Record<LookupDimension, { summaries: ActivityOptionField[]; columns: LookupColumn[] }> = {
   personalData: { summaries: ['systems', 'sources'], columns: ['systems', 'sources', 'legalBases', 'retention'] },
   sensitiveData: { summaries: ['systems', 'legalBases'], columns: ['systems', 'sources', 'legalBases', 'retention'] },
   systems: { summaries: ['personalData', 'sensitiveData'], columns: ['personalData', 'sensitiveData', 'legalBases', 'retention'] },
@@ -122,9 +133,10 @@ export const LOOKUP: Record<LookupDimension, { summaries: ActivityOptionField[];
   sources: { summaries: ['personalData', 'systems'], columns: ['personalData', 'systems', 'legalBases'] },
   subjects: { summaries: ['systems', 'personalData'], columns: ['personalData', 'systems', 'legalBases', 'retention'] },
   sharing: { summaries: ['personalData', 'sensitiveData'], columns: ['personalData', 'sensitiveData', 'legalBases'] },
+  locations: { summaries: ['personalData', 'systems'], columns: ['transferMechanism', 'transferContract', 'personalData', 'systems'] },
 };
 
-export const NOTIFICATION_TYPES = ['requestDue', 'dpiaPending', 'riskAnalysis', 'riskAcceptance', 'acceptanceDue', 'dpiaDraft', 'dpiaDivergence', 'returned', 'reviewDue', 'certificateDue', 'riskNoAcceptor', 'rootUsed', 'auditChain', 'securityAlert', 'siemFailed'] as const;
+export const NOTIFICATION_TYPES = ['requestDue', 'dpiaPending', 'riskAnalysis', 'riskAcceptance', 'acceptanceDue', 'dpiaDraft', 'dpiaDivergence', 'transferUnknown', 'returned', 'reviewDue', 'certificateDue', 'riskNoAcceptor', 'rootUsed', 'auditChain', 'securityAlert', 'siemFailed'] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export const SIEM_FORMATS = ['LEEF', 'CEF', 'JSON'] as const;

@@ -9,14 +9,14 @@ import { currentMatrix } from '../dpia/dpia.service.js';
 
 type Rows = Record<string, unknown>[];
 const CONFIG = ['optionList', 'optionItem', 'customField', 'fieldConfig', 'stepLabel', 'parameter', 'riskMatrixVersion'] as const;
-const RECORDS = ['department', 'process', 'activity', 'activityOption', 'activityReview', 'dpia', 'dpiaOption', 'dpiaDecision', 'subjectRequest', 'subjectInteraction', 'customValue'] as const;
+const RECORDS = ['department', 'process', 'activity', 'activityOption', 'activityTransfer', 'activityReview', 'dpia', 'dpiaOption', 'dpiaDecision', 'subjectRequest', 'subjectInteraction', 'customValue'] as const;
 type Table = (typeof CONFIG)[number] | (typeof RECORDS)[number];
 /** Muda quando a estrutura das tabelas copiadas muda. A cópia de outra versão é recusada. */
-const VERSION = 4;
+const VERSION = 5;
 interface Backup { format: 'csd-privacy'; version: number; kind: 'full' | 'config'; createdAt: string; author: number | null; data: Partial<Record<Table, Rows>>; keyId: string; hmac: string }
 interface Delegate { findMany(a?: unknown): Promise<Rows>; createMany(a: { data: Rows; skipDuplicates?: boolean }): Promise<unknown>; deleteMany(): Promise<unknown>; count(): Promise<number> }
 const table = (tx: Tx, t: Table): Delegate => tx[t] as unknown as Delegate;
-const ORDER: Partial<Record<Table, object>> = { activityOption: [{ activityId: 'asc' }, { field: 'asc' }, { position: 'asc' }], dpiaOption: [{ dpiaId: 'asc' }, { field: 'asc' }, { position: 'asc' }], optionList: { key: 'asc' }, parameter: { key: 'asc' }, stepLabel: { module: 'asc' }, fieldConfig: [{ module: 'asc' }, { field: 'asc' }] };
+const ORDER: Partial<Record<Table, object>> = { activityOption: [{ activityId: 'asc' }, { field: 'asc' }, { position: 'asc' }], activityTransfer: [{ activityId: 'asc' }, { itemId: 'asc' }], dpiaOption: [{ dpiaId: 'asc' }, { field: 'asc' }, { position: 'asc' }], optionList: { key: 'asc' }, parameter: { key: 'asc' }, stepLabel: { module: 'asc' }, fieldConfig: [{ module: 'asc' }, { field: 'asc' }] };
 /** Tabelas com numeração própria, reposicionada depois de restaurar. */
 const SERIAL: [string, string][] = [['optionItem', 'option_item'], ['customField', 'custom_field'], ['riskMatrixVersion', 'risk_matrix_version'], ['department', 'department'], ['process', 'process'], ['activity', 'activity'], ['activityReview', 'activity_review'], ['dpia', 'dpia'], ['dpiaDecision', 'dpia_decision'], ['subjectRequest', 'subject_request'], ['subjectInteraction', 'subject_interaction'], ['customValue', 'custom_value']];
 
@@ -109,7 +109,7 @@ export class BackupService {
       if (i.status !== 'OFFICIAL') continue;
       const listKey = s(i.listKey).startsWith('custom:') ? listOf.get(s(i.listKey)) : s(i.listKey);
       if (!listKey) continue;
-      const d = { name: s(i.name), description: s(i.description), descriptionSensitive: s(i.descriptionSensitive), active: i.active === true, status: 'OFFICIAL', position: Number(i.position), appliesCommon: i.appliesCommon === true, appliesSensitive: i.appliesSensitive === true, marker: i.marker ? s(i.marker) : null, updatedBy: by };
+      const d = { name: s(i.name), description: s(i.description), descriptionSensitive: s(i.descriptionSensitive), active: i.active === true, status: 'OFFICIAL', position: Number(i.position), appliesCommon: i.appliesCommon === true, appliesSensitive: i.appliesSensitive === true, marker: i.marker ? s(i.marker) : null, recognition: s(i.recognition), recognizedOn: i.recognizedOn ? new Date(s(i.recognizedOn)) : null, updatedBy: by };
       const nameKey = fold(d.name);
       await tx.optionItem.upsert({ where: { listKey_nameKey: { listKey, nameKey } }, create: { ...d, listKey, nameKey }, update: { ...d, version: { increment: 1 } } });
     }

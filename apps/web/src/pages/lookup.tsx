@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { type ActivityOptionField, LOOKUP_DIMENSIONS, type LookupDimension } from '@csd/shared';
+import { type ActivityOptionField, type LookupColumn, LOOKUP_DIMENSIONS, type LookupDimension } from '@csd/shared';
 import { query } from '../lib/api.js';
 import { useLoad } from '../lib/hooks.js';
 import { useI18n } from '../lib/i18n.js';
@@ -11,7 +11,7 @@ import { Btn, Combo, Field, Select } from '../ui/form.js';
 import { ExportButtons } from './inventory.js';
 
 interface Count { id: number; name: string; count: number }
-interface Result { dimension: LookupDimension; item: { id: number; name: string } | null; values: Count[]; total: number; summaries: { field: ActivityOptionField; items: Count[] }[]; columns: ActivityOptionField[]; sensitiveWithLegitimateInterest: number; rows: { id: number; department: string; process: string; name: string; cells: Record<string, string[]> }[] }
+interface Result { dimension: LookupDimension; item: { id: number; name: string } | null; values: Count[]; total: number; summaries: { field: ActivityOptionField; items: Count[] }[]; columns: LookupColumn[]; sensitiveWithLegitimateInterest: number; rows: { id: number; department: string; process: string; name: string; cells: Record<string, string[]> }[] }
 
 export function LookupPage() {
   const { t } = useI18n(), me = useMe(), [q, setQ] = useSearchParams(), dimension = LOOKUP_DIMENSIONS.find((d) => d === q.get('dimension')) ?? 'personalData', itemId = Number(q.get('itemId')) || undefined, page = Number(q.get('page')) || 1;

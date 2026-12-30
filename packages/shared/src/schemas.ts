@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  ACTIVITY_OPTION_FIELDS, CAPABILITIES, DPIA_OPTION_FIELDS, FIELD_MODULES, LIST_KEYS, LOOKUP_DIMENSIONS, MARKERS, MODULES, REQUEST_STATUS,
+  ACTIVITY_OPTION_FIELDS, CAPABILITIES, DPIA_OPTION_FIELDS, FIELD_MODULES, LIST_KEYS, LOOKUP_DIMENSIONS, MARKERS, MECHANISMS, MODULES, REQUEST_STATUS,
   ACTIVITY_STATUS, DPIA_FILTERS, SIEM_FORMATS, SIEM_TARGETS, type SiemTarget, type ActivityOptionField, type DpiaOptionField, type Marker,
 } from './constants.js';
 import { isDay } from './dates.js';
@@ -28,6 +28,10 @@ const optionMap = <K extends string>(keys: readonly K[]) =>
 export const customValues = z.record(z.string().regex(/^\d{1,9}$/), z.union([text(200), options])).default({});
 export type CustomValues = Record<string, string | OptionInput[]>;
 
+/** Um país fora do Brasil. O país é um dos escolhidos em "Localização geográfica". */
+export const transferInput = z.strictObject({ country: optionInput, mechanism: z.enum(MECHANISMS).nullable().default(null), contractRef: line(200).default(''), explanation: text(600).default('') });
+export type TransferInput = z.infer<typeof transferInput>;
+
 export const activityInput = z.strictObject({
   departmentId: id,
   process: z.union([z.strictObject({ id }), z.strictObject({ name: line(80).min(1) })]),
@@ -37,6 +41,7 @@ export const activityInput = z.strictObject({
   essential: bool3.default(null), disposal: bool3.default(null), encryption: bool3.default(null),
   dpiaNeed: z.enum(['TO_ASSESS', 'REQUIRED', 'NOT_REQUIRED']).default('TO_ASSESS'),
   options: optionMap<ActivityOptionField>(ACTIVITY_OPTION_FIELDS),
+  transfers: z.array(transferInput).max(60).default([]),
   custom: customValues,
   /** Pedida quando a mudança para "Não requer" cancela um rascunho de DPIA. */
   dpiaCancelReason: text(300).optional(),
@@ -80,7 +85,7 @@ export const versionOnly = z.strictObject({ version });
 
 export const paging = { page: digits(z.number().int().min(1).max(10_000)).default(1), size: digits(z.number().int().min(1).max(100)).default(10) };
 const q = line(120).default('');
-export const inventoryQuery = z.strictObject({ q, status: z.enum(['pending', 'noDpia', ...ACTIVITY_STATUS, 'EXPIRED']).optional() });
+export const inventoryQuery = z.strictObject({ q, status: z.enum(['pending', 'noDpia', 'transfer', ...ACTIVITY_STATUS, 'EXPIRED']).optional() });
 export const lookupQuery = z.strictObject({ dimension: z.enum(LOOKUP_DIMENSIONS), itemId: idParam.optional(), ...paging });
 export const DPIA_SORT = ['startDate', 'name', 'nature', 'inherent', 'residual', 'status', 'assessedAt'] as const;
 const levelQ = digits(z.number().int().min(1).max(5)).optional();
@@ -97,6 +102,8 @@ const marker = z.enum(Object.keys(MARKERS) as [Marker, ...Marker[]]).nullable();
 export const optionItemInput = z.strictObject({
   name: line(120).min(1), description: text(600).default(''), descriptionSensitive: text(600).default(''),
   active: z.boolean().default(true), appliesCommon: z.boolean().default(false), appliesSensitive: z.boolean().default(false), marker: marker.default(null),
+  /** País reconhecido pela ANPD: a norma e a data dela. */
+  recognition: line(160).default(''), recognizedOn: z.union([z.literal(''), day]).default(''),
 });
 export type OptionItemInput = z.infer<typeof optionItemInput>;
 export const optionItemUpdate = optionItemInput.extend({ version, confirm: z.boolean().default(false) });
@@ -142,7 +149,7 @@ export const PARAMETERS = {
     requestsPerMinute: z.number().int().min(60).max(6000),
   }),
   audit: z.strictObject({ retentionYears: z.number().int().min(1).max(30), alertAttempts: z.number().int().min(3).max(20), alertHours: z.number().int().min(1).max(168) }),
-  notifications: z.strictObject({ requestDue: z.boolean(), dpiaPending: z.boolean(), riskAnalysis: z.boolean(), riskAcceptance: z.boolean(), acceptanceDue: z.boolean(), dpiaDraft: z.boolean(), dpiaDivergence: z.boolean(), returned: z.boolean(), reviewDue: z.boolean(), certificateDue: z.boolean() }),
+  notifications: z.strictObject({ requestDue: z.boolean(), dpiaPending: z.boolean(), riskAnalysis: z.boolean(), riskAcceptance: z.boolean(), acceptanceDue: z.boolean(), dpiaDraft: z.boolean(), dpiaDivergence: z.boolean(), transferUnknown: z.boolean(), returned: z.boolean(), reviewDue: z.boolean(), certificateDue: z.boolean() }),
 } as const;
 export type ParameterKey = keyof typeof PARAMETERS;
 export type Parameters = { [K in ParameterKey]: z.infer<(typeof PARAMETERS)[K]> };
@@ -167,7 +174,7 @@ export const DEFAULT_PARAMETERS: Parameters = {
   officer: { name: '', email: '', substituteName: '', substituteEmail: '', substituteUserId: null, absenceStart: '', absenceEnd: '' },
   security: { idleMinutes: 30, absoluteMinutes: 480, revalidateMinutes: 30, reauthMinutes: 5, maxExportsPerUser: 2, exportExpiryMinutes: 15, requestsPerMinute: 600 },
   audit: { retentionYears: 5, alertAttempts: 5, alertHours: 24 },
-  notifications: { requestDue: true, dpiaPending: true, riskAnalysis: true, riskAcceptance: true, acceptanceDue: true, dpiaDraft: true, dpiaDivergence: true, returned: true, reviewDue: true, certificateDue: true },
+  notifications: { requestDue: true, dpiaPending: true, riskAnalysis: true, riskAcceptance: true, acceptanceDue: true, dpiaDraft: true, dpiaDivergence: true, transferUnknown: true, returned: true, reviewDue: true, certificateDue: true },
 };
 export const parameterUpdate = z.strictObject({ value: z.unknown(), version });
 

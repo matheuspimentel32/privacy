@@ -1,5 +1,5 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
-import { type ActivityOptionField, auditQuery, formatDay, type LookupDimension, toCsv, today, translate } from '@csd/shared';
+import { auditQuery, formatDay, type LookupColumn, type LookupDimension, toCsv, today, translate } from '@csd/shared';
 import { AuditService } from '../admin/audit.service.js';
 import { BrandService } from '../admin/brand.service.js';
 import { BackupService } from '../admin/backup.service.js';
@@ -13,7 +13,7 @@ import { CSV_MIME, type ExportResult, ExportService, JSON_MIME, PDF_MIME } from 
 import { type PdfReport, renderPdf } from './pdf.js';
 
 const csv = (rows: unknown[][]): ExportResult => ({ body: Buffer.from(toCsv(rows)), mime: CSV_MIME });
-const label = (f: ActivityOptionField): string => translate('pt-BR', `field.inventory.${f}`);
+const label = (f: LookupColumn): string => translate('pt-BR', `field.inventory.${f}`);
 
 /** Geradores dos arquivos. O alcance vem calculado de quem pediu, nunca do navegador. */
 @Injectable()

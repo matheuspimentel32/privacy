@@ -35,5 +35,15 @@ export function decodeText(b: Uint8Array): string {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
 }
 export const splitMulti = (v: string): string[] => [...new Set(v.split(';').map((x) => x.trim()).filter(Boolean))];
+/** Lista em uma célula, com posição: mantém repetido e vazio. Valor com ";" ou aspas vai entre aspas. */
+export const joinCells = (l: readonly string[]): string => (l.some(Boolean) ? l.map((v) => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join('; ') : '');
+export function splitCells(v: string): string[] {
+  const out: string[] = []; let at = 0;
+  while (at <= v.length) {
+    const m = /\s*(?:"((?:[^"]|"")*)"\s*(?=;|$)|([^;]*))/y; m.lastIndex = at;
+    const x = m.exec(v)!; out.push(x[1] !== undefined ? x[1].replace(/""/g, '"') : x[2]!.trim()); at = m.lastIndex + 1;
+  }
+  return out;
+}
 /** Chave de comparação: sem diferença de maiúsculas, acentos ou espaços repetidos. */
 export const fold = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();

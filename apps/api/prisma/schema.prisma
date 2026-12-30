@@ -219,6 +219,7 @@ model Activity {
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   process        Process          @relation(fields: [processId], references: [id])
   options        ActivityOption[]
+  transfers      ActivityTransfer[]
   reviews        ActivityReview[]
   dpias          Dpia[]
 
@@ -238,6 +239,21 @@ model ActivityOption {
   @@id([activityId, field, itemId])
   @@index([itemId])
   @@map("activity_option")
+}
+
+/// Garantia da transferência internacional, uma linha por país fora do Brasil.
+model ActivityTransfer {
+  activityId  Int        @map("activity_id")
+  itemId      Int        @map("item_id")
+  mechanism   String
+  contractRef String     @default("") @map("contract_ref")
+  explanation String     @default("")
+  activity    Activity   @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  item        OptionItem @relation(fields: [itemId], references: [id])
+
+  @@id([activityId, itemId])
+  @@index([itemId])
+  @@map("activity_transfer")
 }
 
 /// Histórico da atividade: envio, importação, confirmação e devolução.
@@ -275,6 +291,9 @@ model OptionItem {
   appliesCommon        Boolean          @default(false) @map("applies_common")
   appliesSensitive     Boolean          @default(false) @map("applies_sensitive")
   marker               String?          @unique
+  /// País reconhecido pela ANPD: norma e data. Vazio nos demais.
+  recognition          String           @default("")
+  recognizedOn         DateTime?        @map("recognized_on") @db.Date
   version              Int              @default(0)
   createdBy            Int?             @map("created_by")
   createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -282,6 +301,7 @@ model OptionItem {
   updatedBy            Int?             @map("updated_by")
   list                 OptionList       @relation(fields: [listKey], references: [key])
   activityOptions      ActivityOption[]
+  activityTransfers    ActivityTransfer[]
   dpiaOptions          DpiaOption[]
   customValues         CustomValue[]
   requestLinks         SubjectRequest[] @relation("link")
@@ -306,6 +326,8 @@ model Dpia {
   activityId            Int?           @map("activity_id")
   /// O que foi copiado da atividade, em JSON. Mostra o que mudou nela depois.
   source                String?
+  /// Transferência internacional informada na atividade, em JSON. Acompanha a atividade até o envio.
+  transfers             String?
   /// Só para o DPIA sem vínculo: o ligado segue o departamento da atividade.
   departmentId          Int?           @map("department_id")
   role                  String?

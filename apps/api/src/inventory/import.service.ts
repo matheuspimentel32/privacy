@@ -1,12 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ACTIVITY_OPTION_FIELDS, type ActivityInput, activityMissing, type ActivityOptionField, CsvError, type CustomValues, decodeText, fold, listOfField, parseCsv, restore, splitMulti } from '@csd/shared';
+import { ACTIVITY_OPTION_FIELDS, type ActivityInput, activityMissing, type ActivityOptionField, countryKey, CsvError, type CustomValues, decodeText, fold, listOfField, type OptionInput, parseCsv, restore, splitCells, splitMulti, type TransferInput, transferMissing } from '@csd/shared';
 import { OptionsService } from '../admin/options.service.js';
 import { inScope } from '../auth/access.js';
 import { actor } from '../core/context.js';
 import { canonical, sha256 } from '../core/crypto.js';
 import { Db, type Tx } from '../core/db.js';
 import { AppError, refuse } from '../core/errors.js';
-import { COLUMNS, DPIA_NEED, MULTI, NO_DATA, ROLE } from './csv.js';
+import { COLUMNS, DPIA_NEED, MECHANISM, MULTI, NO_DATA, ROLE, TRANSFER } from './csv.js';
 import { InventoryService, upper } from './inventory.service.js';
 import { InventoryReader, type ActivityRecord } from './reader.js';
 
@@ -39,7 +39,7 @@ export class ImportService {
       tx.dpia.findMany({ where: { current: true, status: 'DRAFT' }, select: { activityId: true } }).then((l) => new Set(l.map((d) => d.activityId))),
     ]);
     const custom = await this.options.customOf('activity', existing.map((a) => a.id), tx), activeCustom = cfg.custom.filter((c) => c.active);
-    const byList = new Map<string, Map<string, { id: number; name: string; status: string }>>();
+    const byList = new Map<string, Map<string, (typeof items)[number]>>();
     for (const i of items) byList.set(i.listKey, (byList.get(i.listKey) ?? new Map()).set(i.nameKey, i));
     const byId = new Map(existing.map((a) => [a.id, a])), byName = new Map(existing.map((a) => [`${a.processId}|${fold(a.name)}`, a]));
     const seen = new Set<string>(), errors: RowError[] = [], plans: Plan[] = [], sug = new Map<string, { list: string; name: string }>(), newProcs = new Map<string, { department: string; name: string }>();
@@ -69,7 +69,7 @@ export class ImportService {
         departmentId: dep.id, process: proc ? { id: proc.id } : { name: pn }, name: an, description: v('Descrição') || (current?.description ?? ''), noPersonalData: current?.noPersonalData ?? false,
         role: (current?.role ?? null) as ActivityInput['role'], essential: current?.essential ?? null, disposal: current?.disposal ?? null, encryption: current?.encryption ?? null,
         dpiaNeed: (current?.dpiaNeed ?? 'TO_ASSESS') as ActivityInput['dpiaNeed'], options: Object.fromEntries(ACTIVITY_OPTION_FIELDS.map((f) => [f, refs(f)])) as ActivityInput['options'],
-        custom: this.currentCustom(custom.get(current?.id ?? 0), activeCustom), ...(current ? { version: current.version } : {}),
+        transfers: [], custom: this.currentCustom(custom.get(current?.id ?? 0), activeCustom), ...(current ? { version: current.version } : {}),
       };
       if (input.description.length > 160) return bad('TOO_LONG', 'Descrição');
       const pick = <T extends string>(c: string, map: Record<T, string>, set: (x: T) => void): boolean => {
@@ -105,9 +105,14 @@ export class ImportService {
         input.custom[String(cf.id)] = found.map((x) => ({ id: x!.id }));
       }
       if (input.essential !== false) { input.options.nonEssentialData = []; input.options.nonEssentialReasons = []; }
+      const places = [...(byList.get('locations')?.values() ?? [])], gap = this.transfers(v, input, places, current);
+      if (gap) return bad(gap[0], gap[1]);
       const miss = activityMissing(input, cfg)[0];
       if (miss) return bad(miss.code === 'REQUIRED' ? 'REQUIRED' : 'INVALID', miss.field.startsWith('custom:') ? (activeCustom.find((c) => `custom:${c.id}` === miss.field)?.name ?? miss.field) : `field.inventory.${miss.field}`);
       if (current && this.same(current, input, this.currentCustom(custom.get(current.id), activeCustom))) { unchanged++; return; }
+      // Depois da comparação: a atividade antiga, sem garantia, continua válida enquanto a linha não mudar.
+      const abroad = this.abroad(input, places), lack = transferMissing(abroad.map(({ ref, item }) => ({ key: countryKey(ref), recognized: !!item?.recognition })), new Map(input.transfers.map((x) => [countryKey(x.country), x])))[0];
+      if (lack) return bad(lack.code, TRANSFER[lack.field.endsWith(':mechanism') ? 1 : lack.field.endsWith(':contractRef') ? 2 : 3]);
       news.forEach((s) => sug.set(`${s.list}|${fold(s.name)}`, s));
       if (!proc) newProcs.set(`${dep.id}|${fold(pn)}`, { department: dep.name, name: pn });
       plans.push({ line, current: current ?? null, processId: proc?.id ?? null, input });
@@ -117,13 +122,42 @@ export class ImportService {
     const digest = sha256(canonical({ file: sha256(raw as Buffer), plans: plans.map((p) => [p.line, p.current?.id ?? null, p.current?.version ?? null]), errors: errors.map((e) => [e.line, e.code]) }));
     return { plans, preview: { digest, created, updated: plans.length - created, unchanged, errors, suggestions: [...sug.values()], processes: [...newProcs.values()] } };
   }
+  /** Países fora do Brasil da linha. Sem dados pessoais, não há transferência. */
+  private abroad(d: ActivityInput, places: { id: number; nameKey: string; marker: string | null; recognition: string }[]) {
+    return d.noPersonalData ? [] : d.options.locations.map((ref) => ({ ref, item: 'id' in ref ? places.find((p) => p.id === ref.id) : undefined })).filter((x) => x.item?.marker !== 'brazil');
+  }
+  /** Lê as quatro colunas da transferência. Coluna vazia mantém o que a atividade já tinha. Devolve o erro, se houver. */
+  private transfers(v: (c: string) => string, d: ActivityInput, places: { id: number; nameKey: string; marker: string | null; recognition: string }[], current: ActivityRecord | undefined): [string, string] | null {
+    const abroad = this.abroad(d, places), kept = (ref: OptionInput) => ('id' in ref ? current?.transfers.find((t) => t.itemId === ref.id) : undefined);
+    const names = v(TRANSFER[0]) ? splitCells(v(TRANSFER[0])) : null, [guard, contract, why] = TRANSFER.slice(1).map((c) => (v(c) ? splitCells(v(c)) : null));
+    if (!names) {
+      if (guard || contract || why) return ['REQUIRED', TRANSFER[0]];
+      d.transfers = abroad.flatMap(({ ref }) => { const t = kept(ref); return t ? [{ country: ref, mechanism: t.mechanism, contractRef: t.contractRef, explanation: t.explanation }] : []; });
+      return null;
+    }
+    const wrong = [guard, contract, why].findIndex((l) => l && l.length !== names.length);
+    if (wrong >= 0) return ['TRANSFER_ORDER', TRANSFER[wrong + 1]!];
+    const out: TransferInput[] = [];
+    for (const [n, name] of names.entries()) {
+      const ref = abroad.find(({ ref: r, item }) => fold(name) === ('text' in r ? fold(r.text) : item?.nameKey))?.ref;
+      if (!ref || out.some((x) => countryKey(x.country) === countryKey(ref))) return ['TRANSFER_COUNTRY', TRANSFER[0]];
+      const now = kept(ref), mechanism = guard ? (Object.keys(MECHANISM) as (keyof typeof MECHANISM)[]).find((m) => fold(MECHANISM[m]) === fold(guard[n]!)) : (now?.mechanism ?? null);
+      if (mechanism === undefined) return ['INVALID', TRANSFER[1]];
+      const contractRef = (contract ? contract[n]! : (now?.contractRef ?? '')), explanation = mechanism === 'OTHER' ? (why ? why[n]! : (now?.explanation ?? '')) : '';
+      if (contractRef.length > 200) return ['TOO_LONG', TRANSFER[2]];
+      if (explanation.length > 600) return ['TOO_LONG', TRANSFER[3]];
+      out.push({ country: ref, mechanism, contractRef, explanation });
+    }
+    d.transfers = out;
+    return null;
+  }
   private currentCustom(v: { fieldId: number; text: string | null; item: { id: number } | null }[] | undefined, fields: { id: number; type: string }[]): CustomValues {
     return Object.fromEntries(fields.flatMap((f) => { const x = (v ?? []).filter((y) => y.fieldId === f.id); return x.length ? [[String(f.id), f.type === 'TEXT' ? (x[0]!.text ?? '') : x.flatMap((y) => (y.item ? [{ id: y.item.id }] : []))]] : []; }));
   }
   private same(a: ActivityRecord, d: ActivityInput, custom: CustomValues): boolean {
     const set = (l: unknown[]) => l.map(canonical).sort();
     return a.name === d.name && a.description === d.description && a.noPersonalData === d.noPersonalData && a.role === d.role && a.essential === d.essential && a.disposal === d.disposal && a.encryption === d.encryption
-      && a.dpiaNeed === d.dpiaNeed && ACTIVITY_OPTION_FIELDS.every((f) => canonical(set(a.options[f].map((i) => ({ id: i.id })))) === canonical(set(d.options[f]))) && canonical(custom) === canonical(d.custom);
+      && a.dpiaNeed === d.dpiaNeed && ACTIVITY_OPTION_FIELDS.every((f) => canonical(set(a.options[f].map((i) => ({ id: i.id })))) === canonical(set(d.options[f]))) && canonical(set(a.transfers.map((t) => ({ country: { id: t.itemId }, mechanism: t.mechanism, contractRef: t.contractRef, explanation: t.explanation })))) === canonical(set(d.transfers)) && canonical(custom) === canonical(d.custom);
   }
 
   async preview(raw: unknown): Promise<Preview> { return (await this.plan(raw, this.db.client)).preview; }

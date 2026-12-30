@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type CustomValues, FIELDS, fold, type FieldModule, type FormConfig, type ListKey, type OptionInput } from '@csd/shared';
+import { type CustomValues, FIELDS, fold, type FieldModule, type FormConfig, type ListKey, type OptionInput, toDay } from '@csd/shared';
 import type { AuditInput } from '../core/audit.js';
 import { ctx } from '../core/context.js';
 import { Db, LOCKS, lock, type Tx } from '../core/db.js';
@@ -83,7 +83,7 @@ export class OptionsService {
   async lists(keys: readonly string[]) {
     const items = await this.db.client.optionItem.findMany({ where: { listKey: { in: [...keys] }, active: true, status: 'OFFICIAL' }, orderBy: [{ position: 'asc' }, { id: 'asc' }] });
     const out: Record<string, unknown[]> = Object.fromEntries(keys.map((k) => [k, []]));
-    for (const i of items) out[i.listKey]!.push({ id: i.id, name: i.name, description: i.description, descriptionSensitive: i.descriptionSensitive, appliesCommon: i.appliesCommon, appliesSensitive: i.appliesSensitive, marker: i.marker });
+    for (const i of items) out[i.listKey]!.push({ id: i.id, name: i.name, description: i.description, descriptionSensitive: i.descriptionSensitive, appliesCommon: i.appliesCommon, appliesSensitive: i.appliesSensitive, marker: i.marker, recognition: i.recognition, recognizedOn: i.recognizedOn ? toDay(i.recognizedOn) : null });
     return out;
   }
   async form(module: FieldModule) {

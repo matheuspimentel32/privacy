@@ -14,7 +14,7 @@ import { AppError, invalid, notFound, refuse } from '../core/errors.js';
 import { Params } from '../core/params.js';
 import { people, upper } from '../inventory/inventory.service.js';
 import { InventoryReader } from '../inventory/reader.js';
-import { DpiaLink, dpiaIn, shownStatus } from './link.js';
+import { DpiaLink, dpiaIn, readTransfers, shownStatus, transfersOf } from './link.js';
 
 const place = { select: { id: true, name: true, dpiaNeed: true, process: { select: { name: true, departmentId: true, department: { select: { name: true } } } } } } as const;
 const include = { activity: place, options: { orderBy: { position: 'asc' }, include: { item: true } }, decisions: { orderBy: { id: 'asc' }, include: { matrix: true } } } satisfies Prisma.DpiaInclude;
@@ -129,7 +129,7 @@ export class DpiaService {
     return {
       processName: d.processName, activityName: d.activityName, startDate: d.startDate ? toDay(d.startDate) : null, role: d.role, internationalTransfer: d.internationalTransfer, allDataNecessary: d.allDataNecessary,
       inherent: d.inherentP ? `${d.inherentP}x${d.inherentI}` : null, residual: d.residualP ? `${d.residualP}x${d.residualI}` : null, justification: d.justification, status: d.status,
-      ...Object.fromEntries(DPIA_OPTION_FIELDS.map((f) => [f, d.options.filter((o) => o.field === f).map((o) => o.item.name)])),
+      ...Object.fromEntries(DPIA_OPTION_FIELDS.map((f) => [f, d.options.filter((o) => o.field === f).map((o) => o.item.name)])), transfers: readTransfers(d.transfers).map((x) => `${x.country}: ${x.mechanism}`),
     };
   }
   async detail(id: number) {
@@ -144,7 +144,7 @@ export class DpiaService {
       id: d.id, version: d.version, revision: d.revision, current: d.current, ...reassess(d), processName: d.processName, activityName: d.activityName, startDate: d.startDate ? toDay(d.startDate) : '', role: d.role,
       internationalTransfer: d.internationalTransfer, allDataNecessary: d.allDataNecessary, justification: d.justification, inherent: v.inherent, residual: v.residual, matrix: v.matrix,
       options: Object.fromEntries(DPIA_OPTION_FIELDS.map((f) => [f, d.options.filter((o) => o.field === f).map((o) => ({ id: o.itemId, name: o.item.name, marker: o.item.marker, status: o.item.status }))])),
-      custom: custom.get(id) ?? [],
+      custom: custom.get(id) ?? [], transfers: readTransfers(d.transfers),
       acceptance: { level: acceptanceLevel, limit: steps.accept ? await this.limit(v.residual!.level) : null, missing: d.status === 'RISK_ACCEPTANCE' && d.current && (await this.withoutAcceptor(id)).length > 0, without: d.status === 'APPROVED' && (v.residual?.level ?? 0) >= acceptanceLevel },
       activity: d.activity && { id: d.activity.id, name: d.activity.name, processName: d.activity.process.name, departmentName: d.activity.process.department.name, need: d.activity.dpiaNeed, open: inScope(access.view.inventory, d.activity.process.departmentId) },
       changed: activity && d.status !== 'CANCELED' ? (await this.links.changes(tx, d, activity)).fields : [],
@@ -177,12 +177,13 @@ export class DpiaService {
       const list = await tx.optionItem.findMany({ where: { id: { in: ids.legalBasis } } });
       if (list.some((b) => !(ids.sensitiveData.length ? b.appliesSensitive : b.appliesCommon))) throw invalid([{ field: 'legalBasis', code: 'BASIS_NOT_APPLICABLE' }]);
     }
-    const { inherent, residual } = input;
+    const { inherent, residual } = input, [origin] = old.activityId ? await this.reader.load('all', { id: old.activityId }, tx) : [];
     if (residual && !residualAllowed(inherent, ids.controls.length, residual)) throw invalid([{ field: 'residualRisk', code: 'INVALID' }]);
     const data = {
       processName: input.processName, activityName: input.activityName, startDate: input.startDate ? fromDay(input.startDate) : null, role: input.role, internationalTransfer: input.internationalTransfer, allDataNecessary: input.allDataNecessary,
       inherentP: inherent?.p ?? null, inherentI: inherent?.i ?? null, residualP: residual?.p ?? null, residualI: residual?.i ?? null, justification: input.justification,
-      ...(d.draft ? {} : { status: 'PENDING', submittedBy: userId, submittedAt: new Date() }),
+      // Não se edita no DPIA: cada gravação traz o que a atividade informa agora.
+      ...(origin ? { transfers: transfersOf(origin) } : {}), ...(d.draft ? {} : { status: 'PENDING', submittedBy: userId, submittedAt: new Date() }),
     };
     if (d.version === undefined) throw invalid([{ field: 'version', code: 'REQUIRED' }]);
     let id = old.id;
@@ -223,7 +224,7 @@ export class DpiaService {
       const cur = await this.find(id, tx);
       if (!inScope(actor().access.edit.dpia, owner(cur)) || !cur.current) throw notFound();
       if (cur.status !== 'DRAFT' || !cur.activityId) throw refuse('DPIA_NOT_DRAFT');
-      const { now, fields } = await this.links.changes(tx, cur, (await this.links.activity(tx, 'all', cur.activityId))!), kept = new Map(DPIA_OPTION_FIELDS.map((f) => [f as string, cur.options.filter((o) => o.field === f).map((o) => o.itemId)]));
+      const from = (await this.links.activity(tx, 'all', cur.activityId))!, { now, fields } = await this.links.changes(tx, cur, from), kept = new Map(DPIA_OPTION_FIELDS.map((f) => [f as string, cur.options.filter((o) => o.field === f).map((o) => o.itemId)]));
       for (const f of fields) if (f in now.options) kept.set(f, now.options[f as keyof typeof now.options]);
       // O que dependia do valor antigo deixa de valer: base incompatível, controle planejado já implementado e risco residual.
       const controls = kept.get('controls')!, sensitive = kept.get('sensitiveData')!.length > 0, bases = await tx.optionItem.findMany({ where: { id: { in: kept.get('legalBasis')! } } });
@@ -231,7 +232,7 @@ export class DpiaService {
       kept.set('plannedControls', kept.get('plannedControls')!.filter((x) => !controls.includes(x)));
       const residual = position(cur.residualP, cur.residualI), clear = residual && !residualAllowed(position(cur.inherentP, cur.inherentI), controls.length, residual);
       mustChange(await tx.dpia.updateMany({ where: { id, version, status: 'DRAFT', current: true }, data: {
-        ...Object.fromEntries(fields.filter((f) => !(f in now.options)).map((f) => [f, now[f as 'role']])), ...(clear ? { residualP: null, residualI: null } : {}), source: JSON.stringify(now), version: { increment: 1 },
+        ...Object.fromEntries(fields.filter((f) => f !== 'transfers' && !(f in now.options)).map((f) => [f, now[f as 'role']])), ...(clear ? { residualP: null, residualI: null } : {}), source: JSON.stringify(now), transfers: transfersOf(from), version: { increment: 1 },
       } }));
       await tx.dpiaOption.deleteMany({ where: { dpiaId: id } });
       await tx.dpiaOption.createMany({ data: [...kept].flatMap(([field, ids]) => ids.map((itemId, position) => ({ dpiaId: id, field, itemId, position }))) });

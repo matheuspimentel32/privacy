@@ -43,13 +43,13 @@ export const NumberInput = ({ value, onChange, min, limit, required, ...p }: { v
 export function Select<V extends string>({ value, onChange, options, empty, required, className = '', ...p }: { value: V | ''; onChange(v: V | ''): void; options: { value: V; label: string }[]; empty?: string | undefined; id?: string; required?: boolean | undefined; className?: string; 'aria-label'?: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string | undefined; disabled?: boolean }) {
   return <select {...p} aria-required={required} value={value} className={`input ${className}`} onChange={(e) => onChange(e.target.value as V)}>{empty !== undefined && <option value="">{empty}</option>}{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>;
 }
-export function Choice<V extends string>({ value, onChange, options, name, disabled }: { value: V | null; onChange(v: V): void; options: { value: V; label: string; help?: string }[]; name?: string; disabled?: boolean }) {
+export function Choice<V extends string>({ value, onChange, options, name, disabled, wide }: { wide?: boolean; value: V | null; onChange(v: V): void; options: { value: V; label: string; help?: string }[]; name?: string; disabled?: boolean }) {
   const auto = useId(), group = name ?? auto;
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className={wide ? 'grid grid-cols-1 gap-2 lg:grid-cols-2' : 'flex flex-wrap gap-2'}>
       {options.map((o) => (
         <label key={o.value} className={`field-box flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 ${value === o.value ? 'border-brand bg-blue-soft font-bold' : 'border-field bg-white'}`}>
-          <input type="radio" name={group} disabled={disabled} checked={value === o.value} onChange={() => onChange(o.value)} className="size-4 accent-brand" /><span>{o.label}{o.help && <span className="block text-sm font-normal text-muted">{o.help}</span>}</span>
+          <input type="radio" name={group} disabled={disabled} checked={value === o.value} onChange={() => onChange(o.value)} className="size-4 shrink-0 accent-brand" /><span>{o.label}{o.help && <span className="block whitespace-pre-line text-sm font-normal text-muted">{o.help}</span>}</span>
         </label>
       ))}
     </div>
@@ -61,7 +61,7 @@ export function YesNo({ value, onChange, disabled }: { value: boolean | null; on
 }
 export const Check = ({ checked, onChange, children, disabled }: { checked: boolean; onChange(v: boolean): void; children: ReactNode; disabled?: boolean }) => <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5 shrink-0 accent-brand" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} /><span>{children}</span></label>;
 
-export interface Option { id: number; name: string; description?: string; descriptionSensitive?: string; appliesCommon?: boolean; appliesSensitive?: boolean; marker?: string | null }
+export interface Option { id: number; name: string; description?: string; descriptionSensitive?: string; appliesCommon?: boolean; appliesSensitive?: boolean; marker?: string | null; recognition?: string; recognizedOn?: string | null }
 /** Item da lista, com id, ou texto digitado, que vira sugestão. */
 export type Chosen = { id: number; name: string; marker?: string | null; appliesSensitive?: boolean } | { text: string; name: string };
 export const toInput = (c: Chosen[]): ({ id: number } | { text: string })[] => c.map((x) => ('id' in x ? { id: x.id } : { text: x.text }));

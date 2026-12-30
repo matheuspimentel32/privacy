@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ACTIVITY_OPTION_FIELDS, type ActivityInput, activityMissing, type ActivityOptionField, fold, listOfField, type OptionInput } from '@csd/shared';
+import { ACTIVITY_OPTION_FIELDS, type ActivityInput, activityMissing, type ActivityOptionField, fold, listOfField, type OptionInput, type TransferInput, transferMissing, type TransferRow } from '@csd/shared';
 import { OptionsService } from '../admin/options.service.js';
 import { inScope } from '../auth/access.js';
 import { type AuditInput, diff } from '../core/audit.js';
@@ -7,7 +7,7 @@ import { actor } from '../core/context.js';
 import { Db, mustChange, type Tx } from '../core/db.js';
 import { AppError, invalid, notFound, refuse } from '../core/errors.js';
 import { DpiaLink, shownStatus } from '../dpia/link.js';
-import { InventoryReader, needsReview, WITHOUT_DPIA, type ActivityRecord } from './reader.js';
+import { InventoryReader, needsReview, TRANSFER_PENDING, WITHOUT_DPIA, type ActivityRecord } from './reader.js';
 
 type Log = (e: AuditInput) => void;
 /** `dpiaId`: rascunho de DPIA criado por esta gravação. */
@@ -21,6 +21,8 @@ export const people = async (tx: Tx, ids: (number | null)[]): Promise<Map<number
 export const activityAudit = (a: ActivityRecord): Record<string, unknown> => ({
   name: a.name, description: a.description, department: a.departmentName, process: a.processName, noPersonalData: a.noPersonalData, role: a.role, essential: a.essential, disposal: a.disposal,
   encryption: a.encryption, dpiaNeed: a.dpiaNeed, status: a.status, ...Object.fromEntries(ACTIVITY_OPTION_FIELDS.map((f) => [f, a.options[f].map((i) => i.name)])),
+  // O contrato e a explicação são texto livre: ficam fora, e a trilha registra só que mudaram.
+  transfers: a.transfers.map((x) => `${x.country}: ${x.mechanism}`), contractRef: a.transfers.map((x) => x.contractRef).filter(Boolean).join('\n'), explanation: a.transfers.map((x) => x.explanation).filter(Boolean).join('\n'),
 });
 
 @Injectable()
@@ -28,17 +30,17 @@ export class InventoryService {
   constructor(@Inject(Db) private readonly db: Db, @Inject(OptionsService) private readonly options: OptionsService, @Inject(InventoryReader) private readonly reader: InventoryReader, @Inject(DpiaLink) private readonly dpias: DpiaLink) {}
 
   async tree(q: string, status?: string) {
-    const { access } = actor(), scope = access.view.inventory, noDpia = status === 'noDpia';
+    const { access } = actor(), scope = access.view.inventory, noDpia = status === 'noDpia', transfer = status === 'transfer';
     // A situação do DPIA só aparece para quem consulta DPIAs.
     if (noDpia && !access.levels.dpia) throw notFound();
     const [list, deps, procs] = await Promise.all([
-      this.reader.lines(scope, noDpia ? WITHOUT_DPIA : undefined),
+      this.reader.lines(scope, noDpia ? WITHOUT_DPIA : transfer ? TRANSFER_PENDING : undefined),
       this.db.client.department.findMany({ where: scope === 'all' ? {} : { id: { in: scope } }, orderBy: { name: 'asc' } }),
       this.db.client.process.groupBy({ by: ['departmentId'], _count: true }),
     ]);
     const k = fold(q), matches = new Map([...new Set(list.map((a) => a.processName))].map((n) => [n, fold(n).includes(k)])), count = new Map(procs.map((p) => [p.departmentId, p._count])), pending = new Map<number, number>();
     for (const a of list) if (needsReview(a)) pending.set(a.departmentId, (pending.get(a.departmentId) ?? 0) + 1);
-    const hit = list.filter((a) => (!status || noDpia || (status === 'pending' ? needsReview(a) : a.displayStatus === status)) && (!k || matches.get(a.processName) || fold(a.name).includes(k)));
+    const hit = list.filter((a) => (!status || noDpia || transfer || (status === 'pending' ? needsReview(a) : a.displayStatus === status)) && (!k || matches.get(a.processName) || fold(a.name).includes(k)));
     const nature = await this.reader.nature(hit.map((a) => a.id), 5), tree = new Map<number, Map<number, { id: number; name: string; activities: unknown[] }>>();
     for (const a of hit) {
       const own = tree.get(a.departmentId) ?? new Map<number, { id: number; name: string; activities: unknown[] }>(), p = own.get(a.processId) ?? { id: a.processId, name: a.processName, activities: [] }, n = nature.get(a.id);
@@ -127,6 +129,7 @@ export class InventoryService {
     if (chosen.sharing!.length > 1 && (await tx.optionItem.count({ where: { id: { in: chosen.sharing! }, marker: 'noSharing' } }))) throw invalid([{ field: 'sharing', code: 'EXCLUSIVE' }]);
     rows.push(...(await this.nonEssential(tx, input.options.nonEssentialData, [...chosen.personalData!, ...chosen.sensitiveData!])).map((itemId, position) => ({ field: 'nonEssentialData' as const, itemId, position })));
 
+    const transfers = await this.transfers(tx, input.transfers, !has && input.noPersonalData ? [] : chosen.locations!);
     const data = {
       processId, name: input.name, nameKey: fold(input.name), description: input.description, noPersonalData: !has && input.noPersonalData, role: input.role, essential, disposal: input.disposal,
       encryption: input.encryption, dpiaNeed: input.dpiaNeed, status: 'PENDING', editedBy: userId, editedAt: new Date(),
@@ -135,14 +138,28 @@ export class InventoryService {
     if (current) {
       id = current.id;
       mustChange(await tx.activity.updateMany({ where: { id, version: input.version ?? current.version }, data: { ...data, version: { increment: 1 } } }));
-      await tx.activityOption.deleteMany({ where: { activityId: id } });
+      await tx.activityOption.deleteMany({ where: { activityId: id } }); await tx.activityTransfer.deleteMany({ where: { activityId: id } });
     } else id = (await tx.activity.create({ data: { ...data, createdBy: userId } })).id;
     if (rows.length) await tx.activityOption.createMany({ data: rows.map((r) => ({ ...r, activityId: id })) });
+    if (transfers.length) await tx.activityTransfer.createMany({ data: transfers.map((r) => ({ ...r, activityId: id })) });
     await this.options.saveCustom(tx, 'inventory', 'activity', id, input.custom, cfg);
     await tx.activityReview.create({ data: { activityId: id, decision: event, actorId: userId, note: current ? 'UPDATED' : 'CREATED' } });
     const [after] = await this.reader.load('all', { id }, tx);
     log({ module: 'inventory', action: current ? 'activity_updated' : 'activity_created', entityType: 'activity', entityId: id, ...diff(current ? activityAudit(current) : null, activityAudit(after!)), ...(event === 'IMPORTED' ? { reason: 'csv' } : {}) });
     return { id, dpiaId: await this.dpias.saved(tx, log, after!, input.dpiaCancelReason) };
+  }
+  /** Garantia de cada país fora do Brasil, conferida com o cadastro de agora. */
+  private async transfers(tx: Tx, inputs: TransferInput[], locations: number[]) {
+    const countries = (await tx.optionItem.findMany({ where: { id: { in: locations } }, select: { id: true, nameKey: true, marker: true, recognition: true } })).filter((i) => i.marker !== 'brazil'), rows = new Map<string, TransferRow>();
+    for (const { country: c, ...r } of inputs) {
+      const i = countries.find((x) => ('id' in c ? x.id === c.id : x.nameKey === fold(c.text)));
+      if (!i || rows.has(`i${i.id}`)) throw invalid([{ field: 'transfers', code: 'INVALID' }]);
+      // A explicação só vale para "Outra hipótese".
+      rows.set(`i${i.id}`, { ...r, explanation: r.mechanism === 'OTHER' ? r.explanation : '' });
+    }
+    const missing = transferMissing(countries.map((i) => ({ key: `i${i.id}`, recognized: i.recognition !== '' })), rows);
+    if (missing.length) throw invalid(missing.map((m) => ({ field: m.field, code: m.code })));
+    return countries.map((i) => { const r = rows.get(`i${i.id}`)!; return { itemId: i.id, ...r, mechanism: r.mechanism! }; });
   }
   /** Dados não essenciais precisam estar entre os dados marcados na atividade. */
   private async nonEssential(tx: Tx, inputs: OptionInput[], chosen: number[]): Promise<number[]> {

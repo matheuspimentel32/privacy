@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type customFieldInput, type customFieldUpdate, DEFAULT_MATRIX, type fieldConfigInput, type FieldModule, FIELDS, fold, LIST_KEYS, type ListKey, MARKERS, type Marker, type matrixInput, type OptionItemInput, type optionItemUpdate, STEP_COUNT, translate } from '@csd/shared';
+import { type customFieldInput, type customFieldUpdate, DEFAULT_MATRIX, type fieldConfigInput, type FieldModule, FIELDS, fold, formatDay, fromDay, isDay, LIST_KEYS, type ListKey, MARKERS, type Marker, type matrixInput, type OptionItemInput, type optionItemUpdate, STEP_COUNT, toDay, translate } from '@csd/shared';
 import type { z } from 'zod';
 import { diff } from '../core/audit.js';
 import { actor } from '../core/context.js';
@@ -12,8 +12,11 @@ import { upper } from '../inventory/inventory.service.js';
 const SENSITIVE_LISTS: string[] = ['legalBases', 'sensitiveData'];
 const usage = { _count: { select: { activityOptions: true, dpiaOptions: true, customValues: true, requestLinks: true, requestNatures: true, requestChannels: true } } } as const;
 const used = (i: { _count: Record<string, number> }): number => Object.values(i._count).reduce((a, b) => a + b, 0);
-export const LIST_COLUMNS = ['Lista', 'Nome', 'Explicação', 'Explicação para dado sensível', 'Ativo', 'Dados comuns', 'Dados sensíveis', 'Marcador'];
+export const LIST_COLUMNS = ['Lista', 'Nome', 'Explicação', 'Explicação para dado sensível', 'Ativo', 'Dados comuns', 'Dados sensíveis', 'Marcador', 'Reconhecido pela ANPD (norma)', 'Data da norma'];
 export const ORG_COLUMNS = ['Departamento', 'Processo'];
+/** O item como a tela e a planilha informam: a data da norma em texto. */
+const flat = (i: { recognizedOn: Date | null }): string => (i.recognizedOn ? toDay(i.recognizedOn) : '');
+const stored = ({ recognizedOn, ...d }: OptionItemInput) => ({ ...d, recognizedOn: recognizedOn ? fromDay(recognizedOn) : null });
 const listLabel = (k: ListKey): string => translate('pt-BR', `list.${k}`);
 /** Nome usado nas planilhas antes de o texto seguir a LGPD. */
 const OLD_LABELS: Record<string, ListKey> = { 'dados sensiveis': 'sensitiveData' };
@@ -34,9 +37,13 @@ export class CatalogService {
   async items(key: string) {
     await this.listExists(key);
     const rows = await this.db.client.optionItem.findMany({ where: { listKey: key, status: 'OFFICIAL' }, orderBy: [{ position: 'asc' }, { id: 'asc' }], include: usage });
-    return rows.map((i) => ({ id: i.id, name: i.name, description: i.description, descriptionSensitive: i.descriptionSensitive, active: i.active, appliesCommon: i.appliesCommon, appliesSensitive: i.appliesSensitive, marker: i.marker, version: i.version, used: used(i) }));
+    return rows.map((i) => ({ id: i.id, name: i.name, description: i.description, descriptionSensitive: i.descriptionSensitive, active: i.active, appliesCommon: i.appliesCommon, appliesSensitive: i.appliesSensitive, marker: i.marker, recognition: i.recognition, recognizedOn: flat(i), version: i.version, used: used(i) }));
   }
-  private normalize(key: string, d: OptionItemInput): OptionItemInput {
+  private normalize(key: string, raw: OptionItemInput): OptionItemInput {
+    // Só país é reconhecido pela ANPD, e sempre com a norma e a data.
+    const d = key === 'locations' ? raw : { ...raw, recognition: '', recognizedOn: '' };
+    if (!d.recognition !== !d.recognizedOn) throw invalid([{ field: d.recognition ? 'recognizedOn' : 'recognition', code: 'REQUIRED' }]);
+    if (d.recognition && d.marker === 'brazil') throw invalid([{ field: 'recognition', code: 'INVALID' }]);
     if (d.marker && MARKERS[d.marker] !== key) throw invalid([{ field: 'marker', code: 'INVALID' }]);
     if (key !== 'legalBases') return { ...d, appliesCommon: false, appliesSensitive: false, descriptionSensitive: '' };
     if (!d.appliesCommon && !d.appliesSensitive) throw invalid([{ field: 'appliesCommon', code: 'REQUIRED' }]);
@@ -54,7 +61,7 @@ export class CatalogService {
       if (found?.status === 'OFFICIAL') throw new AppError('DUPLICATE', 409);
       await this.freeMarker(tx, d.marker, found?.id ?? 0);
       const position = ((await tx.optionItem.aggregate({ where: { listKey: key }, _max: { position: true } }))._max.position ?? 0) + 1;
-      const data = { ...d, nameKey, status: 'OFFICIAL', position, updatedBy: actor().userId };
+      const data = { ...stored(d), nameKey, status: 'OFFICIAL', position, updatedBy: actor().userId };
       const i = found ? await tx.optionItem.update({ where: { id: found.id }, data: { ...data, version: { increment: 1 } } }) : await tx.optionItem.create({ data: { ...data, listKey: key, createdBy: actor().userId } });
       log({ module: 'admin', action: 'option_created', entityType: 'option_item', entityId: i.id, ...diff(null, { listKey: key, ...d }), severity: 4 });
       return { id: i.id };
@@ -66,12 +73,12 @@ export class CatalogService {
     return this.db.tx(async (tx, log) => {
       const cur = await tx.optionItem.findUnique({ where: { id } });
       if (!cur) throw notFound();
-      const d = this.normalize(cur.listKey, rest), before = { name: cur.name, description: cur.description, descriptionSensitive: cur.descriptionSensitive, active: cur.active, appliesCommon: cur.appliesCommon, appliesSensitive: cur.appliesSensitive, marker: cur.marker };
+      const d = this.normalize(cur.listKey, rest), before = { name: cur.name, description: cur.description, descriptionSensitive: cur.descriptionSensitive, active: cur.active, appliesCommon: cur.appliesCommon, appliesSensitive: cur.appliesSensitive, marker: cur.marker, recognition: cur.recognition, recognizedOn: flat(cur) };
       const matters = SENSITIVE_LISTS.includes(cur.listKey) && (['name', 'active', 'appliesCommon', 'appliesSensitive'] as const).some((k) => before[k] !== d[k]);
       if (matters && !confirm) throw refuse('CONFIRM_REQUIRED');
       await lock(tx, LOCKS.options); await this.freeMarker(tx, d.marker, id);
-      mustChange(await tx.optionItem.updateMany({ where: { id, version }, data: { ...d, nameKey: fold(d.name), updatedBy: actor().userId, version: { increment: 1 } } }));
-      log({ module: 'admin', action: before.name !== d.name ? 'option_renamed' : 'option_updated', entityType: 'option_item', entityId: id, ...diff(before, d), severity: matters ? 6 : 4 });
+      mustChange(await tx.optionItem.updateMany({ where: { id, version }, data: { ...stored(d), nameKey: fold(d.name), updatedBy: actor().userId, version: { increment: 1 } } }));
+      log({ module: 'admin', action: before.name !== d.name ? 'option_renamed' : 'option_updated', entityType: 'option_item', entityId: id, ...diff(before, d), severity: matters || before.recognition !== d.recognition ? 6 : 4 });
       return { id };
     });
   }
@@ -121,6 +128,8 @@ export class CatalogService {
       if (from?.status !== 'SUGGESTED' || to?.status !== 'OFFICIAL' || from.listKey !== to.listKey) throw invalid([{ field: 'targetId', code: 'INVALID' }]);
       await tx.$executeRaw`DELETE FROM activity_option a USING activity_option b WHERE a.item_id = ${id} AND b.item_id = ${targetId} AND a.activity_id = b.activity_id AND a.field = b.field`;
       await tx.$executeRaw`DELETE FROM dpia_option a USING dpia_option b WHERE a.item_id = ${id} AND b.item_id = ${targetId} AND a.dpia_id = b.dpia_id AND a.field = b.field`;
+      await tx.$executeRaw`DELETE FROM activity_transfer a USING activity_transfer b WHERE a.item_id = ${id} AND b.item_id = ${targetId} AND a.activity_id = b.activity_id`;
+      await tx.activityTransfer.updateMany({ where: { itemId: id }, data: { itemId: targetId } });
       await tx.activityOption.updateMany({ where: { itemId: id }, data: { itemId: targetId } });
       await tx.dpiaOption.updateMany({ where: { itemId: id }, data: { itemId: targetId } });
       await tx.optionItem.delete({ where: { id } });
@@ -180,10 +189,15 @@ export class CatalogService {
       const mk = v('Marcador'), marker = mk ? (Object.keys(MARKERS) as Marker[]).find((m) => fold(markerLabel(m)) === fold(mk) && MARKERS[m] === key) : ((cur?.marker ?? null) as Marker | null);
       if (marker === undefined) return bad('INVALID', 'Marcador');
       if (mk && seen.has(`marker|${marker}`)) return bad('MARKER_REPEATED', 'Marcador'); if (mk) seen.add(`marker|${marker}`);
+      const recognition = v('Reconhecido pela ANPD (norma)') || (cur?.recognition ?? ''), at = v('Data da norma'), recognizedOn = at ? at.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$2-$1') : cur ? flat(cur) : '';
+      if (recognizedOn && !isDay(recognizedOn)) return bad('INVALID', 'Data da norma');
+      if (!recognition !== !recognizedOn) return bad('REQUIRED', recognition ? 'Data da norma' : 'Reconhecido pela ANPD (norma)');
+      if (recognition && (key !== 'locations' || marker === 'brazil')) return bad('INVALID', 'Reconhecido pela ANPD (norma)');
+      if (recognition.length > 160) return bad('TOO_LONG', 'Reconhecido pela ANPD (norma)');
       const description = v('Explicação') || (cur?.description ?? ''), descriptionSensitive = key === 'legalBases' ? v('Explicação para dado sensível') || (cur?.descriptionSensitive ?? '') : '';
       if (description.length > 600 || descriptionSensitive.length > 600) return bad('TOO_LONG', 'Explicação');
-      const d: OptionItemInput = { name, description, descriptionSensitive, active, appliesCommon: key === 'legalBases' && common, appliesSensitive: key === 'legalBases' && sensitive, marker };
-      if (cur && cur.status === 'OFFICIAL' && (Object.keys(d) as (keyof OptionItemInput)[]).every((k) => cur[k] === d[k])) { unchanged++; return; }
+      const d: OptionItemInput = { name, description, descriptionSensitive, active, appliesCommon: key === 'legalBases' && common, appliesSensitive: key === 'legalBases' && sensitive, marker, recognition, recognizedOn };
+      if (cur && cur.status === 'OFFICIAL' && (Object.keys(d) as (keyof OptionItemInput)[]).every((k) => (k === 'recognizedOn' ? flat(cur) : cur[k]) === d[k])) { unchanged++; return; }
       plans.push({ key, cur, d });
     });
     const created = plans.filter((p) => !p.cur).length;
@@ -200,9 +214,9 @@ export class CatalogService {
       for (const { key, cur, d } of plans) {
         await this.freeMarker(tx, d.marker, cur?.id ?? 0);
         const position = cur?.status === 'OFFICIAL' ? cur.position : (max.get(key) ?? 0) + 1; max.set(key, Math.max(position, max.get(key) ?? 0));
-        const data = { ...d, nameKey: fold(d.name), status: 'OFFICIAL', position, updatedBy: userId };
+        const data = { ...stored(d), nameKey: fold(d.name), status: 'OFFICIAL', position, updatedBy: userId };
         const i = cur ? await tx.optionItem.update({ where: { id: cur.id }, data: { ...data, version: { increment: 1 } } }) : await tx.optionItem.create({ data: { ...data, listKey: key, createdBy: userId } });
-        if (cur) log({ module: 'admin', action: 'option_updated', entityType: 'option_item', entityId: i.id, ...diff({ name: cur.name, active: cur.active, appliesCommon: cur.appliesCommon, appliesSensitive: cur.appliesSensitive, marker: cur.marker, status: cur.status }, { name: d.name, active: d.active, appliesCommon: d.appliesCommon, appliesSensitive: d.appliesSensitive, marker: d.marker, status: 'OFFICIAL' }), reason: 'csv', severity: 4 });
+        if (cur) log({ module: 'admin', action: 'option_updated', entityType: 'option_item', entityId: i.id, ...diff({ name: cur.name, active: cur.active, appliesCommon: cur.appliesCommon, appliesSensitive: cur.appliesSensitive, marker: cur.marker, recognition: cur.recognition, recognizedOn: flat(cur), status: cur.status }, { name: d.name, active: d.active, appliesCommon: d.appliesCommon, appliesSensitive: d.appliesSensitive, marker: d.marker, recognition: d.recognition, recognizedOn: d.recognizedOn, status: 'OFFICIAL' }), reason: 'csv', severity: 4 });
       }
       log({ module: 'admin', action: 'lists_imported', after: { file: sha256(raw as Buffer), created: preview.created, updated: preview.updated, errors: preview.errors.length, lists: [...new Set(plans.map((p) => p.key))] }, severity: 5 });
       return { imported: plans.length };
@@ -210,7 +224,7 @@ export class CatalogService {
   }
   async listsCsv(): Promise<string[][]> {
     const rows = await this.db.client.optionItem.findMany({ where: { status: 'OFFICIAL', listKey: { in: [...LIST_KEYS] } }, orderBy: [{ position: 'asc' }, { id: 'asc' }] }), yn = (v: boolean) => (v ? 'Sim' : 'Não');
-    return LIST_KEYS.flatMap((k) => rows.filter((r) => r.listKey === k).map((r) => [listLabel(k), r.name, r.description, r.descriptionSensitive, yn(r.active), k === 'legalBases' ? yn(r.appliesCommon) : '', k === 'legalBases' ? yn(r.appliesSensitive) : '', r.marker ? markerLabel(r.marker as Marker) : '']));
+    return LIST_KEYS.flatMap((k) => rows.filter((r) => r.listKey === k).map((r) => [listLabel(k), r.name, r.description, r.descriptionSensitive, yn(r.active), k === 'legalBases' ? yn(r.appliesCommon) : '', k === 'legalBases' ? yn(r.appliesSensitive) : '', r.marker ? markerLabel(r.marker as Marker) : '', r.recognition, r.recognizedOn ? formatDay(flat(r)) : '']));
   }
 
   /* ---------- Departamentos e processos ---------- */

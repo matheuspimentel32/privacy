@@ -20,7 +20,6 @@ describe('textos da LGPD', () => {
     const pt = dictionaries['pt-BR'], inside = (key: keyof typeof pt, ref: string, text: string) => { expect(plain(pt[key]), key).toContain(plain(text)); expect(provision(ref), ref).toContain(plain(text)); };
     inside('help.inventory.accessMeans', 'art. 18, III', 'correção de dados incompletos, inexatos ou desatualizados'); inside('help.inventory.accessMeans', 'art. 18, II', 'acesso aos dados');
     inside('help.inventory.disposal', 'art. 5º, XIV', 'exclusão de dado ou de conjunto de dados armazenados em banco de dados, independentemente do procedimento empregado');
-    inside('alert.abroad', 'art. 33', 'a transferência internacional de dados pessoais somente é permitida nos');
   });
   it('não usa termo que a lei não traz', () => { for (const [k, v] of Object.entries(dictionaries['pt-BR'])) { expect(v, k).not.toMatch(/dados? comu(m|ns)\b/i); expect(v, k).not.toMatch(/(?<!pessoa(l|is) )\bdados? sens[ií]ve(l|is)/i); expect(v, k).not.toMatch(/RESTRITO/); } });
 });

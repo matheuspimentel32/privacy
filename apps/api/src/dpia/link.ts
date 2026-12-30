@@ -5,7 +5,7 @@ import type { AuditInput } from '../core/audit.js';
 import { actor } from '../core/context.js';
 import { mustChange, type Prisma, type Tx } from '../core/db.js';
 import { refuse } from '../core/errors.js';
-import { type ActivityRecord, InventoryReader } from '../inventory/reader.js';
+import { type ActivityRecord, InventoryReader, type Transfer } from '../inventory/reader.js';
 
 type Log = (e: AuditInput) => void;
 /** Campo do DPIA e o campo do inventário de onde ele vem. */
@@ -17,7 +17,7 @@ export type CopiedField = (typeof COPIED)[number][0];
 const SCALARS = ['processName', 'activityName', 'role', 'internationalTransfer'] as const;
 /** O que o DPIA recebe da atividade. */
 export interface Source { processName: string; activityName: string; role: string | null; internationalTransfer: boolean | null; options: Record<CopiedField, number[]> }
-type Compared = Pick<Prisma.DpiaGetPayload<{ include: { options: true } }>, 'processName' | 'activityName' | 'role' | 'internationalTransfer' | 'source'> & { options: { field: string; itemId: number }[] };
+type Compared = Pick<Prisma.DpiaGetPayload<{ include: { options: true } }>, 'processName' | 'activityName' | 'role' | 'internationalTransfer' | 'source' | 'transfers'> & { options: { field: string; itemId: number }[] };
 
 /** DPIA ligado segue o departamento da atividade. Sem vínculo, vale o de quem cadastrou. */
 export const dpiaIn = (s: Scope): Prisma.DpiaWhereInput => (s === 'all' ? {} : { OR: [{ activityId: null, departmentId: { in: s } }, { activity: { process: { departmentId: { in: s } } } }] });
@@ -25,6 +25,10 @@ export const dpiaIn = (s: Scope): Prisma.DpiaWhereInput => (s === 'all' ? {} : {
 export const shownStatus = (status: string, reassessOn: Date | null | undefined): DpiaDisplayStatus => (status === 'ACCEPTED' && reassessOn && toDay(reassessOn) < today() ? 'ACCEPTANCE_EXPIRED' : (status as DpiaDisplayStatus));
 const same = (a: unknown, b: unknown): boolean => { const k = (v: unknown) => JSON.stringify(Array.isArray(v) ? [...(v as number[])].sort((x, y) => x - y) : v); return k(a) === k(b); };
 const blank = (v: unknown): boolean => v === null || v === '' || (Array.isArray(v) && !v.length);
+
+/** Transferência internacional da atividade, como fica guardada no DPIA. */
+export const transfersOf = (a: ActivityRecord): string => JSON.stringify(a.transfers.map(({ itemId: _i, ...t }) => t));
+export const readTransfers = (s: string | null): Omit<Transfer, 'itemId'>[] => (s ? (JSON.parse(s) as Omit<Transfer, 'itemId'>[]) : []);
 
 /** Ligação entre a atividade do inventário e o DPIA dela. */
 @Injectable()
@@ -53,7 +57,7 @@ export class DpiaLink {
   async create(tx: Tx, log: Log, a: ActivityRecord): Promise<number> {
     const { userId } = actor(), { options, ...s } = await this.source(tx, a);
     const [{ n } = { n: 0 }] = await tx.$queryRaw<{ n: number }[]>`SELECT nextval('dpia_series_seq')::int AS n`;
-    const { id } = await tx.dpia.create({ data: { ...s, seriesId: n, activityId: a.id, source: JSON.stringify({ ...s, options }), justification: '', status: 'DRAFT', createdBy: userId } });
+    const { id } = await tx.dpia.create({ data: { ...s, seriesId: n, activityId: a.id, source: JSON.stringify({ ...s, options }), transfers: transfersOf(a), justification: '', status: 'DRAFT', createdBy: userId } });
     await tx.dpiaOption.createMany({ data: Object.entries(options).flatMap(([field, ids]) => ids.map((itemId, position) => ({ dpiaId: id, field, itemId, position }))) });
     await tx.dpiaDecision.create({ data: { dpiaId: id, decision: 'CREATED', actorId: userId } });
     log({ module: 'dpia', action: 'dpia_created', entityType: 'dpia', entityId: id, after: { status: 'DRAFT', activityId: a.id, processName: s.processName, activityName: s.activityName } });
@@ -79,9 +83,9 @@ export class DpiaLink {
    * Campos em que a atividade mudou depois da cópia e que continuam diferentes no DPIA.
    * No DPIA antigo, vinculado depois, não há cópia: compara com o que a atividade informa.
    */
-  async changes(tx: Tx, d: Compared, a: ActivityRecord): Promise<{ now: Source; fields: (keyof Omit<Source, 'options'> | CopiedField)[] }> {
+  async changes(tx: Tx, d: Compared, a: ActivityRecord): Promise<{ now: Source; fields: (keyof Omit<Source, 'options'> | CopiedField | 'transfers')[] }> {
     const now = await this.source(tx, a), was = d.source ? (JSON.parse(d.source) as Source) : null;
     const differs = (n: unknown, mine: unknown, w: unknown) => !same(n, mine) && (was ? !same(n, w) : !blank(n));
-    return { now, fields: [...SCALARS.filter((k) => differs(now[k], d[k], was?.[k])), ...COPIED.map(([k]) => k).filter((k) => differs(now.options[k], d.options.filter((o) => o.field === k).map((o) => o.itemId), was?.options[k]))] };
+    return { now, fields: [...SCALARS.filter((k) => differs(now[k], d[k], was?.[k])), ...COPIED.map(([k]) => k).filter((k) => differs(now.options[k], d.options.filter((o) => o.field === k).map((o) => o.itemId), was?.options[k])), ...(transfersOf(a) === (d.transfers ?? '[]') ? [] : ['transfers' as const])] };
   }
 }

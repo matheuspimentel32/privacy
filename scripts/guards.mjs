@@ -114,6 +114,12 @@ const LIST = [
   ['siem: uma instância por vez', 'siem/siem.service.ts', '{ leaseUntil: { lt: now } }', '{ id: 1 }', 'siem'],
   ['siem: quebra de linha no evento', 'siem/format.ts', "[k, flat(String(v))]", '[k, String(v)]', 'siem'],
   ['siem: confirmação de identidade', 'controllers.ts', "@Put('siem') @HttpCode(204) @CanEdit('admin') @Reauth()", "@Put('siem') @HttpCode(204) @CanEdit('admin')", 'siem'],
+  ['transferência: garantia de cada país', 'inventory/inventory.service.ts', "if (missing.length) throw invalid(missing.map((m) => ({ field: m.field, code: m.code })));", '', 'transfer'],
+  ['transferência: país fora da localização', 'inventory/inventory.service.ts', "if (!i || rows.has(`i${i.id}`)) throw invalid([{ field: 'transfers', code: 'INVALID' }]);", 'if (!i) continue;', 'transfer'],
+  ['transferência: reconhecimento conferido no cadastro', 'inventory/inventory.service.ts', "recognized: i.recognition !== ''", 'recognized: true', 'transfer'],
+  ['transferência: planilha pede a garantia', 'inventory/import.service.ts', "if (lack) return bad(", 'if (false && lack) return bad(', 'transfer'],
+  ['transferência: contrato fora da trilha', 'core/audit.ts', "'contractRef', 'explanation', ", '', 'transfer'],
+  ['transferência: só país é reconhecido', 'admin/catalog.service.ts', "key === 'locations' ? raw :", 'true ? raw :', 'transfer'],
   ['ciclo: data de início respeitada', 'inventory/reader.ts', 'reviewValidUntil(reviewed, p)', "reviewValidUntil(reviewed, { ...p, reviewCycleStart: '' })", 'inventory'],
 ].filter(([n]) => filter.test(n));
 const base = mkdtempSync(join(tmpdir(), 'csd-travas-')); let bad = 0;

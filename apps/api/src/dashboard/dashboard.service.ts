@@ -7,7 +7,7 @@ import { Db } from '../core/db.js';
 import { Params } from '../core/params.js';
 import { DpiaService, substituteOff } from '../dpia/dpia.service.js';
 import { dpiaIn } from '../dpia/link.js';
-import { InventoryReader } from '../inventory/reader.js';
+import { InventoryReader, TRANSFER_PENDING, TRANSFER_UNKNOWN, WITHOUT_DPIA } from '../inventory/reader.js';
 import { protocol, RequestsService } from '../requests/requests.service.js';
 
 export interface Notice { key: string; type: NotificationType; variant: string; path: string; params: Record<string, string | number>; read: boolean }
@@ -24,14 +24,14 @@ export class DashboardService {
     const { access } = actor(), l = access.levels, scope = access.view.inventory;
     const [requests, inventory, dpia, top, withoutDpia] = await Promise.all([
       l.requests ? this.requests.stats() : null, l.inventory ? this.inventory(scope) : null, l.dpia ? this.dpias.stats() : null,
-      l.lookup && l.inventory ? this.reader.items(scope, ['personalData', 'systems']) : null, l.dpia && l.inventory ? this.reader.withoutDpia(scope) : null,
+      l.lookup && l.inventory ? this.reader.items(scope, ['personalData', 'systems']) : null, l.dpia && l.inventory ? this.reader.matching(scope, WITHOUT_DPIA) : null,
     ]);
     return { requests, inventory, dpia: dpia && { ...dpia, withoutDpia }, rankings: top ? { personalData: top.personalData!.slice(0, 5), systems: top.systems!.slice(0, 5) } : null };
   }
   private async inventory(scope: Scope) {
     const legit = await this.db.client.optionItem.findUnique({ where: { marker: 'legitimateInterest' }, select: { id: true } });
-    const [totals, sensitive, legitimateInterest] = await Promise.all([this.reader.totals(scope), this.reader.count(scope, { field: 'sensitiveData' }), legit ? this.reader.count(scope, { field: 'legalBases', itemId: legit.id }) : 0]);
-    return { ...totals, sensitive, legitimateInterest, legitimateInterestId: legit?.id ?? null };
+    const [totals, transfer, sensitive, legitimateInterest] = await Promise.all([this.reader.totals(scope), this.reader.matching(scope, TRANSFER_PENDING), this.reader.count(scope, { field: 'sensitiveData' }), legit ? this.reader.count(scope, { field: 'legalBases', itemId: legit.id }) : 0]);
+    return { ...totals, transfer, sensitive, legitimateInterest, legitimateInterestId: legit?.id ?? null };
   }
 
   /** Avisos calculados na leitura, a partir do estado e da permissão de agora. */
@@ -55,6 +55,8 @@ export class DashboardService {
     }
     // Sem ninguém para aceitar, o DPIA fica parado. Só o administrador resolve, por isso o aviso não é desligável.
     if (access.levels.admin === 2) for (const d of await this.dpias.withoutAcceptor()) add('riskNoAcceptor', d.id, '', '/administracao/seguranca', { id: d.id, department: d.department });
+    // "Ainda não sei": o Encarregado define a garantia com quem preencheu.
+    if (on.transferUnknown && decides && access.levels.inventory) for (const a of (await this.reader.lines(access.view.inventory, TRANSFER_UNKNOWN)).slice(0, 100)) add('transferUnknown', a.id, a.version, `/inventario/${a.id}`, { name: a.name });
     // A atividade passou a "Não requer", mas o DPIA já tinha sido enviado ou aprovado.
     if (on.dpiaDivergence && decides) for (const d of await c.dpia.findMany({ where: { AND: [seen], current: true, status: { notIn: ['DRAFT', 'CANCELED'] }, activity: { dpiaNeed: 'NOT_REQUIRED' } }, orderBy: { id: 'desc' }, take: 100 })) add('dpiaDivergence', d.id, d.version, `/dpias/${d.id}`, { name: d.activityName });
     if (on.dpiaDraft && access.levels.dpia && userId) for (const d of await c.dpia.findMany({ where: { AND: [seen], current: true, status: 'DRAFT', createdBy: userId }, orderBy: { id: 'desc' }, take: 100 })) add('dpiaDraft', d.id, '', `/dpias/${d.id}`, { name: d.activityName });

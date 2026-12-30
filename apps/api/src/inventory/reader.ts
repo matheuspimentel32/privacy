@@ -1,15 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ACTIVITY_OPTION_FIELDS, addDays, activityDisplayStatus, type ActivityDisplayStatus, type ActivityOptionField, type ActivityStatus, daysBetween, fromDay, type Parameters, reviewValidUntil, TIME_ZONE, today, toDay } from '@csd/shared';
+import { ACTIVITY_OPTION_FIELDS, addDays, activityDisplayStatus, type ActivityDisplayStatus, type ActivityOptionField, type ActivityStatus, daysBetween, type Mechanism, fromDay, type Parameters, reviewValidUntil, TIME_ZONE, today, toDay } from '@csd/shared';
 import type { Scope } from '../auth/access.js';
 import { Db, Prisma, type Tx } from '../core/db.js';
 import { Params } from '../core/params.js';
 
-export interface Item { id: number; name: string; marker: string | null; appliesSensitive: boolean; status: string }
+export interface Item { id: number; name: string; marker: string | null; appliesSensitive: boolean; status: string; recognition: string }
+/** Garantia de um país fora do Brasil. */
+export interface Transfer { itemId: number; country: string; mechanism: Mechanism; contractRef: string; explanation: string }
+/** O que falta: país sem garantia, garantia a definir com o Encarregado ou reconhecimento que deixou de constar. */
+export interface TransferPending { country: string; kind: 'MISSING' | 'UNKNOWN' | 'REVOKED' }
 export interface ActivityRecord {
   id: number; version: number; name: string; description: string; departmentId: number; departmentName: string; processId: number; processName: string;
   noPersonalData: boolean; role: string | null; essential: boolean | null; disposal: boolean | null; encryption: boolean | null; dpiaNeed: string;
   status: ActivityStatus; displayStatus: ActivityDisplayStatus; reviewedAt: string | null; validUntil: string | null; expiresInDays: number | null; expiring: boolean; editedAt: string; editedBy: number | null;
-  options: Record<ActivityOptionField, Item[]>;
+  options: Record<ActivityOptionField, Item[]>; transfers: Transfer[]; transferPending: TransferPending[];
 }
 export type ActivityLine = Pick<ActivityRecord, 'id' | 'version' | 'name' | 'status' | 'displayStatus' | 'reviewedAt' | 'expiresInDays' | 'editedBy' | 'processId' | 'processName' | 'departmentId'>;
 export interface ItemCount { id: number; name: string; count: number }
@@ -17,6 +21,11 @@ export interface ItemCount { id: number; name: string; count: number }
 const REVIEW_DAY = Prisma.sql`to_char(a.reviewed_at::timestamp AT TIME ZONE 'UTC' AT TIME ZONE ${TIME_ZONE}::text, 'YYYY-MM-DD')`;
 /** Atividade que requer DPIA e não tem nenhuma versão aprovada. */
 export const WITHOUT_DPIA = Prisma.sql`a.dpia_need = 'REQUIRED' AND NOT EXISTS (SELECT 1 FROM dpia x WHERE x.activity_id = a.id AND x.status IN ('APPROVED', 'ACCEPTED'))`;
+/** País da atividade que ainda pede garantia. A mesma regra de `transferPending`, para contar e filtrar no banco. */
+const pendingTransfer = (gap: Prisma.Sql) => Prisma.sql`NOT a.no_personal_data AND EXISTS (SELECT 1 FROM activity_option l JOIN option_item i ON i.id = l.item_id
+  LEFT JOIN activity_transfer t ON t.activity_id = l.activity_id AND t.item_id = l.item_id WHERE l.activity_id = a.id AND l.field = 'locations' AND i.marker IS DISTINCT FROM 'brazil' AND ${gap})`;
+export const TRANSFER_PENDING = pendingTransfer(Prisma.sql`(t.mechanism IS NULL OR t.mechanism = 'UNKNOWN' OR (t.mechanism = 'RECOGNIZED' AND i.recognition = ''))`);
+export const TRANSFER_UNKNOWN = pendingTransfer(Prisma.sql`t.mechanism = 'UNKNOWN'`);
 interface LoadOptions { fields?: readonly ActivityOptionField[]; skip?: number; take?: number }
 /** Recorte de uma consulta: atividades com algum item no campo, ou com um item específico. */
 export interface Having { field: ActivityOptionField; itemId?: number | undefined }
@@ -42,11 +51,16 @@ export class InventoryReader {
         SELECT activity_id AS activity, field, array_agg(item_id ORDER BY position, item_id) AS items FROM activity_option
         WHERE activity_id = ANY(${rows.map((a) => a.id)}::int[]) AND field = ANY(${[...fields]}::text[]) GROUP BY activity_id, field`;
       for (const l of found) { const own = links.get(l.activity); if (own) own.push(l); else links.set(l.activity, [l]); }
-      for (const i of await tx.optionItem.findMany({ where: { id: { in: [...new Set(found.flatMap((l) => l.items))] } }, select: { id: true, name: true, marker: true, appliesSensitive: true, status: true } })) items.set(i.id, i);
+      for (const i of await tx.optionItem.findMany({ where: { id: { in: [...new Set(found.flatMap((l) => l.items))] } }, select: { id: true, name: true, marker: true, appliesSensitive: true, status: true, recognition: true } })) items.set(i.id, i);
     }
+    const saved = new Map<number, Omit<Transfer, 'country'>[]>();
+    if (rows.length && fields.includes('locations')) for (const { activityId, mechanism, ...r } of await tx.activityTransfer.findMany({ where: { activityId: { in: rows.map((a) => a.id) } } })) saved.set(activityId, [...(saved.get(activityId) ?? []), { ...r, mechanism: mechanism as Mechanism }]);
     return rows.map((a) => {
       const options = Object.fromEntries(ACTIVITY_OPTION_FIELDS.map((f) => [f, [] as Item[]])) as Record<ActivityOptionField, Item[]>;
       for (const o of links.get(a.id) ?? []) for (const id of o.items) { const item = items.get(id); if (item) options[o.field as ActivityOptionField]?.push(item); }
+      const abroad = a.noPersonalData ? [] : options.locations.filter((l) => l.marker !== 'brazil'), own = saved.get(a.id) ?? [];
+      const transfers = abroad.flatMap((l) => { const r = own.find((x) => x.itemId === l.id); return r ? [{ ...r, country: l.name }] : []; });
+      const transferPending = abroad.flatMap((l): TransferPending[] => { const m = own.find((x) => x.itemId === l.id)?.mechanism, kind = !m ? 'MISSING' : m === 'UNKNOWN' ? 'UNKNOWN' : m === 'RECOGNIZED' && !l.recognition ? 'REVOKED' : null; return kind ? [{ country: l.name, kind }] : []; });
       const reviewed = a.reviewedAt ? today(a.reviewedAt) : null, status = a.status as ActivityStatus;
       const validUntil = status === 'REVIEWED' && reviewed ? reviewValidUntil(reviewed, p) : null, expiresInDays = validUntil ? daysBetween(now, validUntil) : null;
       return {
@@ -54,7 +68,7 @@ export class InventoryReader {
         noPersonalData: a.noPersonalData, role: a.role, essential: a.essential, disposal: a.disposal, encryption: a.encryption, dpiaNeed: a.dpiaNeed, status,
         displayStatus: activityDisplayStatus(status, reviewed, now, p), reviewedAt: reviewed,
         validUntil, expiresInDays, expiring: expiresInDays !== null && expiresInDays >= 0 && expiresInDays <= p.reviewWarningDays,
-        editedAt: toDay(a.editedAt), editedBy: a.editedBy, options,
+        editedAt: toDay(a.editedAt), editedBy: a.editedBy, options, transfers, transferPending,
       };
     });
   }
@@ -105,8 +119,9 @@ export class InventoryReader {
     const [r] = await this.db.client.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM activity a WHERE ${Prisma.join([this.within(scope), ...all.map((h) => this.having(h))], ' AND ')}`;
     return r?.n ?? 0;
   }
-  async withoutDpia(scope: Scope): Promise<number> {
-    const [r] = await this.db.client.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM activity a WHERE ${this.within(scope)} AND ${WITHOUT_DPIA}`;
+  /** Quantidade de atividades em uma condição, como `WITHOUT_DPIA`. */
+  async matching(scope: Scope, only: Prisma.Sql): Promise<number> {
+    const [r] = await this.db.client.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM activity a WHERE ${this.within(scope)} AND ${only}`;
     return r?.n ?? 0;
   }
   /** Itens mais usados em cada campo, no recorte pedido. */

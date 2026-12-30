@@ -59,7 +59,7 @@ export async function appendEvents(tx: Tx, events: AuditInput[]): Promise<void> 
 }
 
 /** Texto livre: a trilha registra que mudou, sem o conteúdo (seção 8). */
-const FREE_TEXT = new Set(['description', 'justification', 'opinion', 'note', 'text', 'holderName', 'holderEmail', 'evidenceRef', 'replyTemplate', 'descriptionSensitive', 'help',
+const FREE_TEXT = new Set(['description', 'justification', 'opinion', 'note', 'text', 'holderName', 'holderEmail', 'evidenceRef', 'contractRef', 'explanation', 'replyTemplate', 'descriptionSensitive', 'help',
   'name:person', 'substituteName', 'substituteEmail', 'email']);
 export function diff(before: Record<string, unknown> | null, after: Record<string, unknown> | null, personal: string[] = []): Pick<AuditInput, 'before' | 'after'> {
   const b: Record<string, unknown> = {}, a: Record<string, unknown> = {};

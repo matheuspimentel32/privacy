@@ -1,12 +1,14 @@
-import { FIELDS, STEP_COUNT, type ActivityDisplayStatus, type ActivityStatus, type FieldModule } from './constants.js';
+import { CONTRACT_MECHANISMS, FIELDS, type Mechanism, OPINION_MIN, STEP_COUNT, type ActivityDisplayStatus, type ActivityStatus, type FieldModule } from './constants.js';
+import { fold } from './csv.js';
 import { addDays, daysBetween } from './dates.js';
+import { containsHolderData } from './pii.js';
 import { isPosition, residualAllowed } from './risk.js';
-import type { ActivityInput, CustomValues, DpiaInput, Parameters } from './schemas.js';
+import type { ActivityInput, CustomValues, DpiaInput, OptionInput, Parameters } from './schemas.js';
 
 export interface FieldSetting { visible: boolean; required: boolean; label: string | null; help: string | null }
 export interface CustomFieldDef { id: number; module: FieldModule; step: number; name: string; type: 'TEXT' | 'SINGLE' | 'MULTI'; required: boolean; active: boolean }
 export interface FormConfig { fields: Record<string, FieldSetting>; custom: CustomFieldDef[] }
-export interface Missing { step: number; field: string; code: 'REQUIRED' | 'TOO_SHORT' | 'INVALID' }
+export interface Missing { step: number; field: string; code: 'REQUIRED' | 'TOO_SHORT' | 'INVALID' | 'NOT_RECOGNIZED' | 'HOLDER_DATA' }
 
 const empty = (v: unknown): boolean => v === null || v === undefined || (typeof v === 'string' ? !v.trim() : Array.isArray(v) && !v.length);
 export function defaultFields(module: FieldModule): Record<string, FieldSetting> {
@@ -28,7 +30,7 @@ export function activityMissing(a: ActivityInput, cfg: FormConfig): Missing[] {
   const scalars: Record<string, unknown> = { role: a.role, essential: a.essential, disposal: a.disposal, encryption: a.encryption, dpiaNeed: a.dpiaNeed };
   const skip = new Set(['name', 'description', 'personalData', 'nonEssentialReasons', 'nonEssentialData']);
   for (const d of FIELDS.inventory) {
-    if (skip.has(d.key) || !mustFill(cfg, d.key)) continue;
+    if (d.text || skip.has(d.key) || !mustFill(cfg, d.key)) continue;
     // Sem dados pessoais, os campos sobre o tratamento não se aplicam.
     if (!has && a.noPersonalData) continue;
     need(d.key, d.key in scalars ? empty(scalars[d.key]) : empty(o[d.key as keyof typeof o]));
@@ -38,6 +40,26 @@ export function activityMissing(a: ActivityInput, cfg: FormConfig): Missing[] {
     need('nonEssentialData', mustFill(cfg, 'nonEssentialData') && !o.nonEssentialData.length);
   }
   return [...out, ...customMissing(cfg, a.custom)];
+}
+
+/** Identifica o país na tela e no servidor, inclusive o digitado que ainda não está na lista. */
+export const countryKey = (c: OptionInput): string => ('id' in c ? `i${c.id}` : `t${fold(c.text)}`);
+export interface TransferRow { mechanism: Mechanism | null; contractRef: string; explanation: string }
+/**
+ * Regras da transferência internacional: cada país fora do Brasil precisa de garantia.
+ * O campo sai como `transfer:país:campo`, para o erro aparecer na linha certa.
+ */
+export function transferMissing(countries: { key: string; recognized: boolean }[], rows: ReadonlyMap<string, TransferRow>): Missing[] {
+  return countries.flatMap(({ key, recognized }) => {
+    const r = rows.get(key), out: Missing[] = [], add = (field: keyof TransferRow, code: Missing['code']) => out.push({ step: 2, field: `transfer:${key}:${field}`, code });
+    if (!r?.mechanism) add('mechanism', 'REQUIRED');
+    // O reconhecimento vem do cadastro, que o administrador mantém. Nenhum país fica no código.
+    else if (r.mechanism === 'RECOGNIZED' && !recognized) add('mechanism', 'NOT_RECOGNIZED');
+    if (r?.mechanism && CONTRACT_MECHANISMS.includes(r.mechanism) && !r.contractRef.trim()) add('contractRef', 'REQUIRED');
+    if (r?.mechanism === 'OTHER' && r.explanation.trim().length < OPINION_MIN) add('explanation', 'TOO_SHORT');
+    for (const f of ['contractRef', 'explanation'] as const) if (r && containsHolderData(r[f])) add(f, 'HOLDER_DATA');
+    return out;
+  });
 }
 
 /** Pendências do DPIA por etapa (seção 12.2). */

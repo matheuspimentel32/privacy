@@ -12,7 +12,7 @@ import { Btn, btnClass, Select, Text } from '../ui/form.js';
 
 interface Row { id: number; name: string; status: ActivityDisplayStatus; reviewedAt: string | null; expiresInDays: number | null; nature: { name: string; sensitive: boolean }[]; more: number }
 interface Department { id: number; name: string; processCount: number; pending: number; processes: { id: number; name: string; activities: Row[] }[] }
-type StatusFilter = 'pending' | 'noDpia' | ActivityDisplayStatus;
+type StatusFilter = 'pending' | 'noDpia' | 'transfer' | ActivityDisplayStatus;
 
 export function ExportButtons({ path }: { path: (f: 'csv' | 'pdf') => string }) {
   const { t } = useI18n(), { run, busy, error } = useAction();
@@ -26,7 +26,7 @@ export function InventoryPage() {
   return (
     <Page title={t('module.inventory')} intro={t('inventory.intro')} actions={<>{edit && <Link to="/inventario/nova" className={btnClass('primary')}><Plus aria-hidden className="size-4" />{t('inventory.new')}</Link>}{edit && <Link to="/inventario/importar" className={btnClass()}><Upload aria-hidden className="size-4" />{t('ui.importCsv')}</Link>}{me.caps.export && <ExportButtons path={(f) => `/inventory/export/${f}${query({ q: search, status })}`} />}</>}>
       <div className="flex flex-wrap gap-2"><Text aria-label={t('inventory.search')} placeholder={t('inventory.search')} value={text} onChange={setText} max={120} className="sm:max-w-sm" />
-        <Select<StatusFilter> aria-label={t('ui.status')} value={status} empty={t('inventory.anyStatus')} onChange={(v) => setQ(v ? { status: v } : {}, { replace: true })} options={[{ value: 'pending', label: t('inventory.pendingAll') }, ...[...ACTIVITY_STATUS, 'EXPIRED' as const].map((s) => ({ value: s, label: t(`status.activity.${s}`) })), ...(me.levels.dpia ? [{ value: 'noDpia' as const, label: t('inventory.noDpia') }] : [])]} className="sm:max-w-xs" /></div>
+        <Select<StatusFilter> aria-label={t('ui.status')} value={status} empty={t('inventory.anyStatus')} onChange={(v) => setQ(v ? { status: v } : {}, { replace: true })} options={[{ value: 'pending', label: t('inventory.pendingAll') }, { value: 'transfer', label: t('inventory.transferPending') }, ...[...ACTIVITY_STATUS, 'EXPIRED' as const].map((s) => ({ value: s, label: t(`status.activity.${s}`) })), ...(me.levels.dpia ? [{ value: 'noDpia' as const, label: t('inventory.noDpia') }] : [])]} className="sm:max-w-xs" /></div>
       <Loaded load={load}>{({ departments }) => (departments.length ? <div className="flex flex-col gap-2">{departments.map((d) => (
         <section key={d.id} className="rounded-lg border border-line bg-surface">
           <h2 className="text-base!"><button type="button" aria-expanded={isOpen(`d${d.id}`)} onClick={() => flip(`d${d.id}`)} className="flex min-h-14 w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-left hover:bg-canvas">{isOpen(`d${d.id}`) ? <ChevronDown aria-hidden className="size-5" /> : <ChevronRight aria-hidden className="size-5" />}<span className="min-w-0 flex-1 break-words">{d.name}</span><span className="text-sm font-normal text-muted">{t('inventory.processCount', { n: d.processCount })}</span>{d.pending > 0 && <span className="rounded-md bg-amber-soft px-2 py-0.5 text-sm text-amber">{t('inventory.pendingCount', { n: d.pending })}</span>}</button></h2>

@@ -39,11 +39,15 @@ test('colaborador cadastra atividade nas cinco etapas e não a revisa', async ({
   await expect(page.getByText('não consta do art. 11')).toBeVisible();
   await page.getByRole('button', { name: 'Avançar' }).click();
   await choose(page, 'Sistemas e repositórios', 'Sistema Fictício'); await choose(page, 'Localização geográfica', 'País distante');
-  await expect(page.getByText('transferência internacional')).toBeVisible();
+  // Um país fora do Brasil pede a garantia. Cláusula sem contrato é recusada, e não há como anexar arquivo.
+  const abroad = page.getByRole('group', { name: 'País distante' }); await expect(abroad.getByText(/Contrato com um fornecedor|cláusulas/i).first()).toBeVisible(); await expect(page.locator('input[type=file]')).toHaveCount(0);
+  await abroad.getByRole('radio', { name: /^País reconhecido pela ANPD/ }).check(); await expect(abroad.getByText(/não consta como reconhecido/)).toBeVisible();
+  await abroad.getByRole('radio', { name: /^Cláusulas-padrão da ANPD/ }).check(); await page.getByRole('button', { name: 'Salvar atividade' }).click(); await expect(page.getByText('Falta preencher:')).toBeVisible();
+  await abroad.getByRole('radio', { name: /^Ainda não sei/ }).check();
   await accessible(page, 'atividade'); await fits(page, 'atividade');
   await page.getByRole('button', { name: 'Salvar atividade' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'CONTROLE FICTÍCIO' })).toBeVisible();
-  await expect(page.getByText('Pendente de revisão').first()).toBeVisible();
+  await expect(page.getByText('Pendente de revisão').first()).toBeVisible(); await expect(page.getByText('Completar transferência internacional')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Marcar como revisada' })).toHaveCount(0);
   await expect(page.getByText('RESTRITO')).toHaveCount(0);
 });

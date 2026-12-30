@@ -147,7 +147,7 @@ describe('ligação com o inventário', () => {
 
   it('salvar com "Requer DPIA" cria um único rascunho, com os dados copiados e o resto em branco', async () => {
     const [keep] = await h.items('retentionInventory', 'Até 1 ano'), [abroad] = await h.items('locations', 'País B');
-    const x = await required(a, 'A', {}, { sensitiveData: k.ref(k.ids.health), legalBases: k.ref(k.ids.law, k.ids.legit), sharing: k.ref(k.ids.board), controls: k.ref(k.ids.mfa), retention: k.ref(keep), locations: k.ref(abroad) }), d = await get(x.dpiaId), ids = (f: string) => d.options[f].map((i: { id: number }) => i.id);
+    const x = await required(a, 'A', { transfers: [{ country: { id: abroad }, mechanism: 'UNKNOWN' }] }, { sensitiveData: k.ref(k.ids.health), legalBases: k.ref(k.ids.law, k.ids.legit), sharing: k.ref(k.ids.board), controls: k.ref(k.ids.mfa), retention: k.ref(keep), locations: k.ref(abroad) }), d = await get(x.dpiaId), ids = (f: string) => d.options[f].map((i: { id: number }) => i.id);
     expect(d).toMatchObject({ status: 'DRAFT', processName: 'PROCESSO A', activityName: `LIGADA ${n}`, role: 'CONTROLLER', internationalTransfer: true, startDate: '', inherent: null, residual: null, activity: { id: x.id, departmentName: 'Departamento A' }, changed: [] });
     // Com dado sensível, a base que só vale para dado comum não é copiada.
     expect(Object.fromEntries(Object.keys(d.options).map((f) => [f, ids(f)]))).toEqual({ personalData: [k.ids.cpf], sensitiveData: [k.ids.health], subjects: [k.ids.people], purposes: [k.ids.purpose], legalBasis: [k.ids.law], sharing: [k.ids.board], controls: [k.ids.mfa], retention: [k.ids.keep], volume: [], risks: [], impacts: [], plannedControls: [] });
