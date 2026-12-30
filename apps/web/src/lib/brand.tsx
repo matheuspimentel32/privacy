@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from './api.js';
+import { useI18n } from './i18n.js';
 
 export interface Logo { version: string; width: number; height: number; dark: boolean }
 export type Slot = 'logo' | 'symbol';
@@ -19,7 +20,8 @@ export function BrandProvider({ children }: { children: ReactNode }) {
 }
 /** Logotipo enviado, sobre o fundo em que ele se lê, ou o nome por extenso. */
 export function BrandMark({ src, dark, small, className = '' }: { src: string; dark: boolean; small?: boolean; className?: string }) {
-  return <span className={`inline-flex max-w-full items-center rounded-md ${small ? 'px-1.5 py-1' : 'px-2 py-1'} ${dark ? 'bg-bar' : 'bg-white'} ${className}`}><img src={src} alt="CSD BR" className={`${small ? 'max-h-7 max-w-28' : 'max-h-14 max-w-full'} object-contain`} /></span>;
+  const { t } = useI18n();
+  return <span className={`inline-flex max-w-full items-center rounded-md ${small ? 'px-1.5 py-1' : 'px-2 py-1'} ${dark ? 'bg-bar' : 'bg-white'} ${className}`}><img src={src} alt={t('brand.alt')} className={`${small ? 'max-h-7 max-w-28' : 'max-h-14 max-w-full'} object-contain`} /></span>;
 }
 
 const MAX_FILE = 5 * 1024 * 1024, MAX_OUT = 512 * 1024, TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'];

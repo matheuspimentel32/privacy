@@ -17,7 +17,7 @@ function Languages() {
 /** Barra superior de todas as telas: logotipo e nome à esquerda, idioma à direita. */
 export function TopBar({ before, badge, children, home }: { before?: ReactNode; badge?: ReactNode; children?: ReactNode; home?: boolean }) {
   const { t } = useI18n(), { logo, symbol } = useBrand();
-  const mark = symbol ? <img src={logoUrl(symbol, 'symbol')} alt="" className={`size-7 shrink-0 object-contain ${symbol.dark ? '' : 'rounded bg-white p-0.5'}`} /> : logo ? <BrandMark src={logoUrl(logo)} dark={logo.dark} small /> : <span className="hidden border-r border-white/50 pr-3 sm:inline">CSD BR</span>;
+  const mark = symbol ? <img src={logoUrl(symbol, 'symbol')} alt="" className={`size-7 shrink-0 object-contain ${symbol.dark ? '' : 'rounded bg-white p-0.5'}`} /> : logo ? <BrandMark src={logoUrl(logo)} dark={logo.dark} small /> : null;
   const name = <>{mark}<span className="truncate">{t('app.name')}</span></>, look = 'flex min-h-11 min-w-0 items-center gap-1.5 text-base font-bold sm:gap-3 sm:text-lg text-white no-underline';
   return (
     <header className="sticky top-0 z-40 flex h-[60px] items-center gap-1 border-b-[3px] border-green bg-bar px-2 text-white sm:gap-2 sm:px-4">

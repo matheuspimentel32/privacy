@@ -1,4 +1,6 @@
-# Instalação
+# Instalação em contêineres e na AWS
+
+O passo a passo para um servidor Linux, com o PostgreSQL explicado, está no [README](../README.md). Este guia cobre as imagens, a troca de chave e a volta de versão. Banco com autoridade certificadora própria: monte o arquivo na imagem e aponte `PGSSLROOTCERT` para ele, nas duas imagens. O padrão é a autoridade do RDS.
 
 ## 1. Preparar
 1. Confirmar a região, as redes com acesso e a retenção do backup ([ADR 0009](adr/0009-infraestrutura.md)).

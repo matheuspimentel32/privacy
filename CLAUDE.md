@@ -1,4 +1,4 @@
-# CLAUDE.md: CSD Privacy (CSD BR)
+# CLAUDE.md: CSD Privacy
 
 ## Fonte de verdade
 - Especificação: `docs/insumos/PROMPT_CSD_PRIVACY.md` (fora do git). Leia só a seção do assunto.
@@ -21,7 +21,7 @@
 ## Limites de escopo (não implementar)
 - Documentos de titulares, envio de e-mail ao titular, teste de legítimo interesse, prestadores de serviço, incidentes, abas Aderência e RACI.
 - Bypass de login ou modo sem autenticação. Em DEV, use o IdP local (`tools/dev-idp`), com uma pessoa por perfil.
-- Logotipo: enviado em Administração, Identidade visual (ADR 0012). Não versionar nem recriar. Sem envio, a tela mostra "CSD BR".
+- Logotipo: enviado em Administração, Identidade visual (ADR 0012). Não versionar nem recriar. Sem envio, a tela mostra só "CSD Privacy". Nome de empresa não fica fixo no código.
 
 ## Dados
 - `docs/insumos/` fica fora do git. O repositório sai sem registros, sem listas iniciais e sem nomes reais de sistemas.

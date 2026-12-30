@@ -1,0 +1,25 @@
+# Copie para /etc/systemd/system/csd-privacy.service
+[Unit]
+Description=CSD Privacy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=csd-privacy
+Group=csd-privacy
+WorkingDirectory=/opt/csd-privacy/apps/api
+EnvironmentFile=/etc/csd-privacy/app.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node dist/main.js
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 const src = fileURLToPath(new URL('../src', import.meta.url)), pt = dictionaries['pt-BR'];
 const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f));
 /** Nomes próprios e siglas que não se traduzem. */
-const FIXED = new Set(['CSD BR', 'CSD Privacy', 'Português', 'English']);
+const FIXED = new Set(['CSD Privacy', 'Português', 'English']);
 const VISIBLE = new Set(['title', 'placeholder', 'alt', 'aria-label', 'label', 'hint', 'help']);
 export function scan(name: string, code: string): { fixed: string[]; missing: string[]; keys: number } {
   const file = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS), out = { fixed: [] as string[], missing: [] as string[], keys: 0 };

@@ -1,6 +1,6 @@
 # Fases: entregas e evidências
 
-Versão 1.0.0. Situação em 30/12/2026. As fases foram feitas em sequência, sem parada, por decisão do dono do produto. O aceite de cada uma está pendente.
+Versão 1.0.1. Situação em 30/12/2026. As fases foram feitas em sequência, sem parada, por decisão do dono do produto. O aceite de cada uma está pendente.
 
 | Fase | Entrega | Como conferir |
 |---|---|---|
@@ -28,7 +28,7 @@ Versão 1.0.0. Situação em 30/12/2026. As fases foram feitas em sequência, se
 
 ## Não verificado
 
-- **Entra ID real:** o SAML foi testado com um IdP local. Falta o tenant da CSD BR.
+- **Entra ID real:** o SAML foi testado com um IdP local. Falta o tenant da empresa que implantar.
 - **SIEM real:** nenhum produto foi conectado. QRadar, Sentinel, Splunk e Google SecOps foram simulados.
 - **Microsoft 365 real:** nenhum e-mail foi enviado. O Microsoft Graph foi simulado e os comandos não foram executados em um tenant.
 - **AWS:** nada foi publicado. RDS, S3, KMS, WAF e ECS só passaram por `validate`.

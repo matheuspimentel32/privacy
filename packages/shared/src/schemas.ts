@@ -166,7 +166,7 @@ Caso entenda que a resposta está incompleta, basta responder a esta mensagem, m
 Atenciosamente,
 {encarregado}
 Encarregado pelo Tratamento de Dados Pessoais
-CSD BR
+[nome da empresa]
 {email}`;
 export const DEFAULT_PARAMETERS: Parameters = {
   requests: { dueDays: 15, alertDays: 3, requireIdentity: true, replyTemplate: DEFAULT_REPLY, holderRetentionYears: 10 },

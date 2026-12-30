@@ -9,7 +9,7 @@ Revisão feita pelo próprio desenvolvimento em 28/12/2026, com a OWASP ASVS ní
 | A01 Acesso | Regra por rota, alcance por departamento, 404 uniforme, CSRF, anti-SSRF nos metadados e no SIEM | `security`, `barriers`, `inventory`, `dpia`, `owasp`, `requests`, `siem` |
 | A02 Configuração | CSP sem `unsafe-inline`, HSTS, partida segura, sem CORS, sem credencial padrão | `security`, `owasp`; varredura das telas |
 | A03 Cadeia de suprimentos | Lockfile, versões exatas, `npm audit`, Trivy, SBOM, imagens por digest | CI (não executado no GitLab) |
-| A04 Criptografia | TLS verificado, AES-256-GCM, argon2id, KMS, rotação por identificador | `root`, `admin`, Terraform |
+| A04 Criptografia | TLS verificado, também na migração do banco, AES-256-GCM, argon2id, KMS, rotação por identificador | `root`, `admin`, Terraform |
 | A05 Injeção | Prisma, texto escapado, XML sem DTD, fórmula neutralizada em CSV, logotipo reescrito | `security`, `saml`, `shared`, `owasp`, `brand` |
 | A06 Desenho | Separação de funções, controle de versão, idempotência | `dpia`, `inventory`, `admin` |
 | A07 Autenticação | SAML conferido, revalidação, confirmação de identidade, root só com senha, troca obrigatória e bloqueio | `saml`, `root` |

@@ -1,6 +1,6 @@
 {
   "name": "@csd/api",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1189.0",
-    "@csd/shared": "1.0.0",
+    "@csd/shared": "1.0.1",
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-express": "12.6.3",
@@ -38,7 +38,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@csd/dev-idp": "1.0.0",
+    "@csd/dev-idp": "1.0.1",
     "@nestjs/testing": "12.6.3",
     "@types/express": "5.0.6",
     "@types/pdfkit": "0.17.7",

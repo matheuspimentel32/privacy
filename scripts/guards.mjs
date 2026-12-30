@@ -133,6 +133,8 @@ const LIST = [
   ['dossiê: CPF e e-mail fora do texto', 'dossier/dossier.service.ts', "typeof v === 'string' ? maskHolderData(v) : v", 'v', 'dossier'],
   ['dossiê: aviso de trilha adulterada', 'dossier/dossier.service.ts', "...(chain.ok ? [] : [{ warning: t('dossier.chainBroken') }])", '', 'dossier'],
   ['dossiê: só PDF', 'dossier/dossier.service.ts', "!Buffer.isBuffer(raw) || !raw.subarray(0, 5).equals(Buffer.from('%PDF-'))", '!Buffer.isBuffer(raw)', 'dossier'],
+  ['migração: certificado do banco conferido', 'cli/migrate.ts', "u.searchParams.set('sslaccept', 'strict');", '', 'migrate'],
+  ['migração: banco remoto só com verify-full', 'cli/migrate.ts', "u.searchParams.get('sslmode') !== 'verify-full') throw", 'false) throw', 'migrate'],
   ['ciclo: data de início respeitada', 'inventory/reader.ts', 'reviewValidUntil(reviewed, p)', "reviewValidUntil(reviewed, { ...p, reviewCycleStart: '' })", 'inventory'],
 ].filter(([n]) => filter.test(n));
 const base = mkdtempSync(join(tmpdir(), 'csd-travas-')); let bad = 0;

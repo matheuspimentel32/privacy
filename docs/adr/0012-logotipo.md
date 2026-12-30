@@ -5,7 +5,7 @@
 
 ## Decisão
 
-As imagens são enviadas em Administração, Identidade visual, e podem ser trocadas ou removidas a qualquer momento. Sem envio, o sistema mostra "CSD BR".
+As imagens são enviadas em Administração, Identidade visual, e podem ser trocadas ou removidas a qualquer momento. Sem envio, o sistema mostra só "CSD Privacy": ele pode ser usado por qualquer empresa.
 
 - **Logotipo completo:** tela de entrada e relatórios em PDF. O nome é azul-escuro, por isso pede fundo claro.
 - **Símbolo:** menu, também recolhido, e aba do navegador. Lê bem sobre o azul e em tamanho pequeno.
