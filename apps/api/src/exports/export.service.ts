@@ -10,7 +10,7 @@ import { Storage } from './storage.js';
 
 export interface ExportResult { body: Buffer; mime: string }
 export const CSV_MIME = 'text/csv; charset=utf-8', PDF_MIME = 'application/pdf', JSON_MIME = 'application/json';
-type Builder = (params: Record<string, unknown>) => Promise<ExportResult>;
+type Builder = (params: Record<string, unknown>, fileId: string) => Promise<ExportResult>;
 
 /** Geração em segundo plano. O arquivo fica no S3, expira e só quem pediu consegue baixar. */
 @Injectable()
@@ -37,7 +37,7 @@ export class ExportService {
   }
   async run(id: string, kind: string, params: Record<string, unknown>): Promise<void> {
     try {
-      const r = await this.builders.get(kind)!(params), key = `exports/${id}`;
+      const r = await this.builders.get(kind)!(params, id), key = `exports/${id}`;
       await this.storage.put(key, r.body, r.mime);
       await this.db.client.exportFile.updateMany({ where: { id }, data: { status: 'READY', objectKey: key, size: r.body.length } });
     } catch (e) {
@@ -54,7 +54,11 @@ export class ExportService {
     if (!f || f.userId !== actor().userId || f.expiresAt < new Date()) throw notFound();
     return f;
   }
-  async status(id: string) { const f = await this.mine(id); return { id, status: f.status, fileName: f.fileName }; }
+  /** No dossiê, vai junto o código de conferência: ele não pode estar dentro do próprio arquivo. */
+  async status(id: string) {
+    const f = await this.mine(id), d = f.dossierId ? await this.db.client.dossier.findUnique({ where: { id: f.dossierId } }) : null;
+    return { id, status: f.status, fileName: f.fileName, sha256: d?.sha256 ?? null };
+  }
   async download(id: string) {
     const f = await this.mine(id);
     if (f.status !== 'READY' || !f.objectKey) throw notFound();

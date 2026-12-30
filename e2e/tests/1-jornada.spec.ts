@@ -167,6 +167,19 @@ test('risco Alto passa por GRC e pelo aceite do departamento, com identidade con
   await page.goto('/'); await expect(page.getByRole('link', { name: /Aceites vencidos ou a vencer em 30 dias/ })).toContainText('1');
 });
 
+test('auditor gera o dossiê e confere o arquivo; um caractere trocado é acusado', async ({ page }) => {
+  await login(page, 'auditoria', '/dpias'); await page.getByRole('link', { name: 'PONTO FICTÍCIO' }).click(); await page.getByRole('button', { name: 'Gerar dossiê' }).click();
+  const box = page.getByRole('dialog'); await expect(box.getByText('não reconhece nomes')).toBeVisible(); await accessible(page, 'antes do dossiê');
+  const [d] = await Promise.all([page.waitForEvent('download'), box.getByRole('button', { name: 'Gerar dossiê' }).click()]), pdf = readFileSync(await d.path()); expect(pdf.subarray(0, 5).toString()).toBe('%PDF-'); await expect(box.getByText(/^[0-9a-f]{64}$/)).toBeVisible();
+  await page.goto('/inventario'); await page.getByRole('link', { name: 'Conferir dossiê' }).click(); const send = (buffer: Buffer) => page.getByLabel('Arquivo do dossiê, em PDF').setInputFiles({ name: 'dossie.pdf', mimeType: 'application/pdf', buffer });
+  await send(pdf); await expect(page.getByText('Arquivo idêntico')).toBeVisible(); await accessible(page, 'dossiê idêntico'); const other = Buffer.from(pdf); other[other.length - 2] = other[other.length - 2]! ^ 1; await send(other); await expect(page.getByText('Arquivo alterado')).toBeVisible();
+});
+
+test('aviso por e-mail simulado: o teste aparece no histórico e nada sai', async ({ page }) => {
+  await login(page, 'admin', '/administracao/notificacoes'); await page.getByRole('button', { name: 'Confirmar identidade' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Confirmar identidade' }).click(); await page.locator('button[value="admin"]').click(); await expect(page.getByText('Identidade confirmada.')).toBeVisible(); await expect(page.getByText('Simulado', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Enviar teste para mim' }).click(); await page.getByRole('button', { name: 'Ver mensagem' }).first().click(); await expect(page.getByRole('dialog').getByText('CSD Privacy: teste de envio')).toBeVisible(); await accessible(page, 'mensagem simulada');
+});
+
 test('titulares: CPF recusado, identidade antes da resposta, réplica reabre', async ({ page }) => {
   await login(page, 'encarregado', '/titulares/nova');
   await page.getByLabel(/^Nome do titular/).fill('Contato do CPF 529.982.247-25'); await expect(page.getByText('Remova o CPF ou o e-mail deste campo.')).toBeVisible();

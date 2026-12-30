@@ -70,7 +70,7 @@ export class DpiaService {
     // A lista não precisa dos textos nem de todos os itens. Cada matriz é lida uma vez, não uma por decisão.
     const found = await tx.dpia.findMany({ where: { AND: [this.where(), { current: true }, where] }, select: {
       id: true, seriesId: true, revision: true, processName: true, activityName: true, startDate: true, departmentId: true, inherentP: true, inherentI: true, residualP: true, residualI: true, status: true, submittedBy: true, activityId: true, updatedAt: true, activity: { select: { process: { select: { departmentId: true } } } },
-      options: { where: { field: 'sensitiveData' }, select: { field: true } }, decisions: { where: { decision: { in: ['SUBMITTED', 'APPROVED', 'ADJUSTED', 'RISK_FAVORABLE', 'RISK_ACCEPTED'] } }, orderBy: { id: 'asc' }, select: { decision: true, actorId: true, reassessOn: true, inherentLevel: true, residualLevel: true, matrixId: true } },
+      options: { where: { field: 'sensitiveData' }, select: { field: true } }, decisions: { where: { decision: { in: ['SUBMITTED', 'APPROVED', 'ADJUSTED', 'RISK_FAVORABLE', 'RISK_ACCEPTED'] } }, orderBy: { id: 'asc' }, select: { decision: true, actorId: true, createdAt: true, reassessOn: true, inherentLevel: true, residualLevel: true, matrixId: true } },
     } });
     const matrices = new Map((await tx.riskMatrixVersion.findMany({ where: { id: { in: [...new Set(found.flatMap((d) => d.decisions.flatMap((x) => x.matrixId ?? [])))] } } })).map((x) => [x.id, x]));
     const rows = found.map((d) => ({ ...d, decisions: d.decisions.map((x) => ({ ...x, matrix: x.matrixId ? matrices.get(x.matrixId) : null })) }));
@@ -82,7 +82,7 @@ export class DpiaService {
         id: d.id, processName: d.processName, activityName: d.activityName, sensitive: d.options.length > 0, startDate: d.startDate ? toDay(d.startDate) : null,
         inherent: badge(v.inherent), residual: badge(v.residual), linked: d.activityId !== null, stalledDays: idle >= DRAFT_STALLED_DAYS ? idle : null,
         ...reassess(d), withoutAcceptance: d.status === 'APPROVED' && (v.residual?.level ?? 0) >= acceptanceLevel, acceptedBy: accepted(d)?.actorId ?? null,
-        revision: d.revision, assessedAt, expired: !!assessedAt && daysBetween(now, addDays(assessedAt, p.dpiaValidityDays)) < 0,
+        revision: d.revision, since: d.decisions.at(-1)?.createdAt ?? d.updatedAt, assessedAt, expired: !!assessedAt && daysBetween(now, addDays(assessedAt, p.dpiaValidityDays)) < 0,
         can: { edit: !DPIA_LOCKED.includes(d.status) && inScope(access.edit.dpia, owner(d)), ...this.riskSteps(d), decide: d.status === 'PENDING' && access.caps.approveDpia && d.submittedBy !== userId && !off },
       };
     });
@@ -101,6 +101,9 @@ export class DpiaService {
   }
   /** DPIAs nas etapas de risco ou com risco aceito, para os avisos. */
   inRisk() { return this.summaries({ status: { in: ['RISK_ANALYSIS', 'RISK_ACCEPTANCE', 'ACCEPTED'] } }); }
+  /** DPIAs que esperam decisão e aceites em vigor, para os avisos por e-mail. */
+  staged() { return this.summaries({ status: { in: ['PENDING', 'RISK_ANALYSIS', 'RISK_ACCEPTANCE'] } }); }
+  accepted() { return this.summaries({ status: 'ACCEPTED' }); }
   async list(q: z.output<typeof dpiaQuery>) {
     // Cancelado só aparece quando é pedido.
     const all = await this.summaries({ status: q.status === 'CANCELED' ? 'CANCELED' : { not: 'CANCELED' } }), k = fold(q.q);
@@ -148,9 +151,9 @@ export class DpiaService {
       acceptance: { level: acceptanceLevel, limit: steps.accept ? await this.limit(v.residual!.level) : null, missing: d.status === 'RISK_ACCEPTANCE' && d.current && (await this.withoutAcceptor(id)).length > 0, without: d.status === 'APPROVED' && (v.residual?.level ?? 0) >= acceptanceLevel },
       activity: d.activity && { id: d.activity.id, name: d.activity.name, processName: d.activity.process.name, departmentName: d.activity.process.department.name, need: d.activity.dpiaNeed, open: inScope(access.view.inventory, d.activity.process.departmentId) },
       changed: activity && d.status !== 'CANCELED' ? (await this.links.changes(tx, d, activity)).fields : [],
-      history: series.flatMap((s) => s.decisions.map((x) => ({ revision: s.revision, kind: x.decision, opinion: x.opinion, conditions: x.conditions, reassessOn: x.reassessOn ? toDay(x.reassessOn) : null, bySubstitute: x.bySubstitute, level: levelName(x, x.residualLevel), previous: levelName(x, x.previousLevel), at: x.createdAt, by: x.actorId ? (names.get(x.actorId) ?? null) : null }))),
+      history: series.flatMap((s) => s.decisions.map((x) => ({ revision: s.revision, kind: x.decision, opinion: x.opinion, conditions: x.conditions, reassessOn: x.reassessOn ? toDay(x.reassessOn) : null, bySubstitute: x.bySubstitute, level: levelName(x, x.residualLevel), previous: levelName(x, x.previousLevel), at: x.createdAt, byId: x.actorId, by: x.actorId ? (names.get(x.actorId) ?? null) : null }))),
       revisions: series.map((s) => ({ id: s.id, revision: s.revision, status: s.status as DpiaStatus })),
-      can: { ...steps, sameStep: turn && involved(d).includes(userId), otherDepartment: turn && d.status === 'RISK_ACCEPTANCE' && !involved(d).includes(userId) && !steps.accept, edit: edit && !DPIA_LOCKED.includes(d.status), refresh: edit && d.status === 'DRAFT', link: edit && d.activityId === null, decide: waiting && !off && d.submittedBy !== userId, selfSubmitted: waiting && d.submittedBy === userId, substituteOff: off && d.submittedBy !== userId },
+      can: { ...steps, dossier: access.caps.export && !!d.activity && inScope(access.view.inventory, d.activity.process.departmentId), sameStep: turn && involved(d).includes(userId), otherDepartment: turn && d.status === 'RISK_ACCEPTANCE' && !involved(d).includes(userId) && !steps.accept, edit: edit && !DPIA_LOCKED.includes(d.status), refresh: edit && d.status === 'DRAFT', link: edit && d.activityId === null, decide: waiting && !off && d.submittedBy !== userId, selfSubmitted: waiting && d.submittedBy === userId, substituteOff: off && d.submittedBy !== userId },
     };
   }
 

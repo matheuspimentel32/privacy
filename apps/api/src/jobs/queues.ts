@@ -1,1 +1,1 @@
-export const QUEUES = ['export', 'audit-daily', 'cleanup', 'siem', 'retention'] as const;
+export const QUEUES = ['export', 'audit-daily', 'cleanup', 'siem', 'retention', 'mail'] as const;

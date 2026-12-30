@@ -10,13 +10,14 @@ import { Dialog, ErrorNote, issueOf, Note, useAction, useFeedback } from '../ui/
 import { Area, Btn, Check, Choice, type Chosen, Combo, Field, Select, Text, toInput, YesNo } from '../ui/form.js';
 import { ExportButtons } from './inventory.js';
 import { countriesOf, type Transfer, TransferBlock, TransferFacts, type TransferGap, TransferPending, type TransferState } from './transfer.js';
+import { DossierButton } from './dossier.js';
 import { CustomFields, customInput, type CustomRow, type CustomState, customState, customText, type FormData, helpOf, labelOf, LeaveDialog, requiredOf, shown, stepNames } from './shared-form.js';
 
 type Item = { id: number; name: string; marker: string | null; appliesSensitive: boolean };
 interface Detail {
   id: number; version: number; name: string; description: string; departmentId: number; departmentName: string; processId: number; processName: string; noPersonalData: boolean; role: 'CONTROLLER' | 'OPERATOR' | null; essential: boolean | null; disposal: boolean | null; encryption: boolean | null;
   dpia: { id: number; status: DpiaDisplayStatus } | null; dpiaDraft: boolean; dpiaNeed: ActivityInput['dpiaNeed']; displayStatus: ActivityDisplayStatus; reviewedAt: string | null; validUntil: string | null; expiresInDays: number | null; expiring: boolean; editedAt: string; options: Record<ActivityOptionField, Item[]>; transfers: (Transfer & { itemId: number })[]; transferPending: TransferGap[]; custom: CustomRow[];
-  history: { kind: string; note: string; at: string; by: string | null }[]; can: { edit: boolean; review: boolean; selfEdited: boolean; export: boolean };
+  history: { kind: string; note: string; at: string; by: string | null }[]; can: { edit: boolean; review: boolean; selfEdited: boolean; export: boolean; dossier: boolean };
 }
 type InventoryForm = FormData & { departments: { id: number; name: string; processes: { id: number; name: string }[] }[] };
 type Options = Record<ActivityOptionField, Chosen[]>;
@@ -39,7 +40,7 @@ export function ActivityPage() {
       const value = (k: string) => k === 'personalData' && a.noPersonalData ? t('inventory.noData') : k === 'role' ? (a.role ? t(`role.${a.role}`) : '') : k === 'essential' || k === 'disposal' || k === 'encryption' ? yn(a[k]) : k === 'dpiaNeed' ? t(`dpiaNeed.${a.dpiaNeed}`) : names(k as ActivityOptionField);
       const cfg = form.data?.config;
       return (
-        <Page title={a.name} intro={`${a.departmentName}, ${a.processName}`} back={{ to: '/inventario', label: t('module.inventory') }} actions={<>{a.can.edit && <Btn kind="primary" onClick={() => void go(`/inventario/${a.id}/editar`)}>{t('ui.edit')}</Btn>}{a.can.export && <ExportButtons path={(f) => `/inventory/activities/${a.id}/export/${f}`} />}</>}>
+        <Page title={a.name} intro={`${a.departmentName}, ${a.processName}`} back={{ to: '/inventario', label: t('module.inventory') }} actions={<>{a.can.edit && <Btn kind="primary" onClick={() => void go(`/inventario/${a.id}/editar`)}>{t('ui.edit')}</Btn>}{a.can.export && <ExportButtons path={(f) => `/inventory/activities/${a.id}/export/${f}`} />}{a.can.dossier && <DossierButton path={`/inventory/activities/${a.id}/dossier`} />}</>}>
           <div className="card flex flex-col gap-3"><div className="flex flex-wrap items-center gap-3"><ActivityChip status={a.displayStatus} /><span className="text-sm text-muted">{t('inventory.lastReview')}: {day(a.reviewedAt)}</span>{a.validUntil && <span className="text-sm text-muted">{t('review.validUntil')}: {day(a.validUntil)}</span>}<span className="text-sm text-muted">{t('inventory.lastUpdate')}: {day(a.editedAt)}</span></div><p className="break-words">{a.description}</p>
             {a.expiring && a.expiresInDays !== null && <Note tone="warn">{t('review.expiring', { days: a.expiresInDays })}</Note>}<Alerts options={a.options} /><TransferPending gaps={a.transferPending} />{a.dpia && <p className="flex flex-wrap items-center gap-2"><b>{t('inventory.dpia')}</b><DpiaChip status={a.dpia.status} /><Link to={`/dpias/${a.dpia.id}`}>{t('inventory.openDpia')}</Link></p>}</div>
           {(a.can.review || a.can.selfEdited) && <section className="card flex flex-col gap-3 border-l-4 border-l-green"><h2>{t('review.title')}</h2><ErrorNote error={error} />

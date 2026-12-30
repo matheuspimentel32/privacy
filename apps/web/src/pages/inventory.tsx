@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Download, Plus, Upload } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, FileCheck2, Plus, Upload } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ACTIVITY_STATUS, type ActivityDisplayStatus } from '@csd/shared';
 import { api, downloadUrl, exportFile, query } from '../lib/api.js';
@@ -24,7 +24,7 @@ export function InventoryPage() {
   // Fechados ao abrir. Com busca ou filtro, já abre no resultado.
   const isOpen = (k: string) => toggled.has(`${filtering}${k}`) !== filtering, flip = (k: string) => setToggled((s) => { const n = new Set(s), x = `${filtering}${k}`; if (!n.delete(x)) n.add(x); return n; });
   return (
-    <Page title={t('module.inventory')} intro={t('inventory.intro')} actions={<>{edit && <Link to="/inventario/nova" className={btnClass('primary')}><Plus aria-hidden className="size-4" />{t('inventory.new')}</Link>}{edit && <Link to="/inventario/importar" className={btnClass()}><Upload aria-hidden className="size-4" />{t('ui.importCsv')}</Link>}{me.caps.export && <ExportButtons path={(f) => `/inventory/export/${f}${query({ q: search, status })}`} />}</>}>
+    <Page title={t('module.inventory')} intro={t('inventory.intro')} actions={<>{edit && <Link to="/inventario/nova" className={btnClass('primary')}><Plus aria-hidden className="size-4" />{t('inventory.new')}</Link>}{edit && <Link to="/inventario/importar" className={btnClass()}><Upload aria-hidden className="size-4" />{t('ui.importCsv')}</Link>}<Link to="/inventario/conferir-dossie" className={btnClass()}><FileCheck2 aria-hidden className="size-4" />{t('dossier.checkTitle')}</Link>{me.caps.export && <ExportButtons path={(f) => `/inventory/export/${f}${query({ q: search, status })}`} />}</>}>
       <div className="flex flex-wrap gap-2"><Text aria-label={t('inventory.search')} placeholder={t('inventory.search')} value={text} onChange={setText} max={120} className="sm:max-w-sm" />
         <Select<StatusFilter> aria-label={t('ui.status')} value={status} empty={t('inventory.anyStatus')} onChange={(v) => setQ(v ? { status: v } : {}, { replace: true })} options={[{ value: 'pending', label: t('inventory.pendingAll') }, { value: 'transfer', label: t('inventory.transferPending') }, ...[...ACTIVITY_STATUS, 'EXPIRED' as const].map((s) => ({ value: s, label: t(`status.activity.${s}`) })), ...(me.levels.dpia ? [{ value: 'noDpia' as const, label: t('inventory.noDpia') }] : [])]} className="sm:max-w-xs" /></div>
       <Loaded load={load}>{({ departments }) => (departments.length ? <div className="flex flex-col gap-2">{departments.map((d) => (

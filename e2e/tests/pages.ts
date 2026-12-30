@@ -17,6 +17,7 @@ export const SCREENS: Screen[] = [
   { route: '/inventario', url: '/inventario', name: 'Inventário', user: 'colaborador-a', other: null, api: '/inventory', action: ['POST', '/inventory/export/csv', 'colaborador-a'] },
   { route: '/inventario/nova', url: '/inventario/nova', name: 'Nova atividade', user: 'colaborador-a', other: 'auditoria', api: '/inventory/form', action: ['POST', '/inventory/activities', 'auditoria'] },
   { route: '/inventario/importar', url: '/inventario/importar', name: 'Importação do inventário', user: 'colaborador-a', other: 'auditoria', api: '/auth/me', action: ['POST', '/inventory/import/preview', 'auditoria'] },
+  { route: '/inventario/conferir-dossie', url: '/inventario/conferir-dossie', name: 'Conferir dossiê', user: 'cgdp', other: null, api: '/auth/me' },
   { route: '/inventario/:id', url: '/inventario/1', name: 'Atividade', user: 'colaborador-a', other: 'colaborador-b', api: '/inventory/activities/1', action: ['POST', '/inventory/activities/1/review', 'colaborador-a'] },
   { route: '/inventario/:id/editar', url: '/inventario/1/editar', name: 'Edição da atividade', user: 'colaborador-a', other: 'colaborador-b', api: '/inventory/activities/1', action: ['PUT', '/inventory/activities/1', 'auditoria'] },
   { route: '/consulta', url: '/consulta', name: 'Consulta de Dados', user: 'cgdp', other: null, api: '/lookup', action: ['POST', '/lookup/export/csv?dimension=systems', 'colaborador-a'] },

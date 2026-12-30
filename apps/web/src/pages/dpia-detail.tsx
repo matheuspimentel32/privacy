@@ -9,6 +9,7 @@ import { Area, Btn, btnClass, Field } from '../ui/form.js';
 import type { DpiaDetail } from './dpia-form.js';
 import { DpiaOrigin } from './dpia-link.js';
 import { DpiaRisk, DpiaTimeline } from './dpia-risk.js';
+import { DossierButton } from './dossier.js';
 import { TransferFacts } from './transfer.js';
 import { customText, type FormData, labelOf, shown, stepNames } from './shared-form.js';
 
@@ -19,7 +20,7 @@ export function DpiaDetailPage() {
       const yn = (v: boolean | null) => (v === null ? '' : t(v ? 'ui.yes' : 'ui.no')), open = ['DRAFT', 'PENDING', 'RETURNED', 'CANCELED'].includes(d.status), names = (k: string) => (d.options[k as keyof DpiaDetail['options']] ?? []).map((o) => o.name).join(', ');
       const value = (k: string) => (k === 'processName' || k === 'activityName' || k === 'justification' ? d[k] : k === 'startDate' ? (d.startDate ? day(d.startDate) : '') : k === 'role' ? (d.role ? t(`role.${d.role}`) : '') : k === 'internationalTransfer' || k === 'allDataNecessary' ? yn(d[k]) : k === 'inherentRisk' ? (d.inherent?.name ?? '') : k === 'residualRisk' ? (d.residual?.name ?? '') : names(k));
       return (
-        <Page title={d.activityName} intro={d.processName} back={{ to: '/dpias', label: t('module.dpia') }} actions={d.can.edit && <Link to={`/dpias/${d.id}/editar`} className={btnClass('primary')}>{t(d.status === 'DRAFT' ? 'dpia.fill' : d.status === 'RETURNED' ? 'dpia.fixTitle' : 'dpia.reassessTitle')}</Link>}>
+        <Page title={d.activityName} intro={d.processName} back={{ to: '/dpias', label: t('module.dpia') }} actions={<>{d.can.edit && <Link to={`/dpias/${d.id}/editar`} className={btnClass('primary')}>{t(d.status === 'DRAFT' ? 'dpia.fill' : d.status === 'RETURNED' ? 'dpia.fixTitle' : 'dpia.reassessTitle')}</Link>}{d.can.dossier && <DossierButton path={`/dpias/${d.id}/dossier`} />}</>}>
           <div className="card flex flex-col gap-3"><div className="flex flex-wrap items-center gap-3"><DpiaChip status={d.status} />{d.inherent && <span>{t('dpia.inherent')}: <Risk {...d.inherent} proposed={open} /></span>}{d.residual && <span>{t('dpia.residual')}: <Risk {...d.residual} proposed={open} /></span>}<span className="text-sm text-muted">{t('dpia.version', { n: d.revision })}</span></div>
             {!d.current && <Note tone="warn">{t('dpia.oldVersion')}</Note>}{d.allDataNecessary === false && <Note tone="warn">{t('dpia.notNecessary')}</Note>}{d.options.subjects.some((s) => s.marker === 'minors') && <Note tone="warn">{t('alert.minors')}</Note>}
             {d.revisions.length > 1 && <p className="flex flex-wrap gap-3 text-sm">{t('dpia.versions')} {d.revisions.map((r) => (r.id === d.id ? <b key={r.id}>{r.revision}</b> : <Link key={r.id} to={`/dpias/${r.id}`} className="min-w-6 text-center">{r.revision}</Link>))}</p>}</div>

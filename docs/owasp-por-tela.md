@@ -10,6 +10,7 @@ Gerado por `scripts/owasp-matrix.mjs` a partir de `e2e/tests/3-owasp.spec.ts`. N
 | Inventário | `/inventario` | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim |
 | Nova atividade | `/inventario/nova` | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim |
 | Importação do inventário | `/inventario/importar` | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim |
+| Conferir dossiê | `/inventario/conferir-dossie` | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim |
 | Atividade | `/inventario/:id` | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim |
 | Edição da atividade | `/inventario/:id/editar` | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim |
 | Consulta de Dados | `/consulta` | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim | Sim |

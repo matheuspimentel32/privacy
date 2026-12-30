@@ -3,6 +3,8 @@ import { formatDay, today } from '@csd/shared';
 
 const NAVY = '#1F4E79', LINE = '#D5DBE3', INK = '#1D2430';
 export interface PdfReport { title: string; subtitle: string; landscape: boolean; head: string[]; widths: number[]; rows: string[][]; logo: { body: Buffer; dark: boolean; width: number; height: number } | null }
+/** Caractere fora da fonte padrão vira "?" em vez de quebrar o arquivo. */
+export const safeText = (s: string): string => s.replace(/[^\u0020-\u007e\u00a0-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\n]/g, '?');
 /** Tabela com cabeçalho repetido em cada página. Fonte embutida equivalente à Arial, sem recurso externo. */
 export function renderPdf(r: PdfReport): Promise<Buffer> {
   return new Promise((ok, no) => {
@@ -11,8 +13,7 @@ export function renderPdf(r: PdfReport): Promise<Buffer> {
     doc.on('data', (b: Buffer) => parts.push(b)); doc.on('end', () => ok(Buffer.concat(parts))); doc.on('error', no);
     const left = 36, width = doc.page.width - 72, bottom = doc.page.height - 48, size = r.landscape ? 7 : 9, pad = 4;
     const total = r.widths.reduce((a, b) => a + b, 0), cols = r.widths.map((w) => (w / total) * width);
-    // Caractere fora da fonte padrão vira "?" em vez de quebrar o arquivo.
-    const safe = (s: string) => s.replace(/[^\u0020-\u007e\u00a0-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\n]/g, '?');
+    const safe = safeText;
     // O logotipo ocupa no máximo 110 x 28 pontos, no canto direito do cabeçalho.
     let textWidth = width, logoEnd = 0;
     if (r.logo) {

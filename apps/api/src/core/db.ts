@@ -87,5 +87,5 @@ const isRetryable = (e: unknown): boolean => ['P2034', '40P01', '40001'].include
 /** Controle otimista: nenhuma linha alterada significa que outra pessoa alterou antes. */
 export function mustChange(r: { count: number }): void { if (r.count !== 1) throw conflict(); }
 /** Travas por assunto, para checagens que envolvem mais de uma linha. */
-export const LOCKS = { audit: 746_100, admins: 746_101, matrix: 746_102, options: 746_103, sso: 746_104, siem: 746_105 } as const;
+export const LOCKS = { audit: 746_100, admins: 746_101, matrix: 746_102, options: 746_103, sso: 746_104, siem: 746_105, mail: 746_106 } as const;
 export const lock = (tx: Tx, id: number) => tx.$executeRaw`SELECT pg_advisory_xact_lock(${id}::bigint)`;

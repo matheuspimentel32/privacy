@@ -567,6 +567,7 @@ model ExportFile {
   fileName  String   @map("file_name")
   mime      String
   objectKey String?  @map("object_key")
+  dossierId Int?     @map("dossier_id")
   size      Int?
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
@@ -611,6 +612,66 @@ model BrandLogo {
 }
 
 /// Destino do SIEM. Linha única. `secrets` é cifrado e nunca volta para a tela.
+/// Só o número, o código de conferência, quem gerou e quando. O PDF não fica guardado aqui.
+model Dossier {
+  id        Int      @id @default(autoincrement())
+  sha256    String?  @unique
+  createdBy Int?     @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("dossier")
+}
+
+model MailConfig {
+  id        Int       @id @default(1)
+  sender    String    @default("")
+  tenantId  String    @default("") @map("tenant_id")
+  clientId  String    @default("") @map("client_id")
+  domains   String[]  @default([])
+  types     String[]  @default([])
+  digestDay DateTime? @map("digest_day") @db.Date
+  scannedAt DateTime? @map("scanned_at") @db.Timestamptz(3)
+  version   Int       @default(0)
+  updatedAt DateTime  @map("updated_at") @db.Timestamptz(3)
+  updatedBy Int?      @map("updated_by")
+
+  @@map("mail_config")
+}
+
+model MailMessage {
+  id         Int        @id @default(autoincrement())
+  userId     Int        @map("user_id")
+  kind       String
+  status     String
+  attempts   Int        @default(0)
+  nextTryAt  DateTime   @default(now()) @map("next_try_at") @db.Timestamptz(3)
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  finishedAt DateTime?  @map("finished_at") @db.Timestamptz(3)
+  error      String?
+  /// Só no envio simulado, para a tela de conferência.
+  subject    String?
+  body       String?
+  items      MailItem[]
+
+  @@index([status, nextTryAt])
+  @@map("mail_message")
+}
+
+/// A chave impede repetir o mesmo aviso, também depois de reiniciar.
+model MailItem {
+  userId    Int          @map("user_id")
+  key       String
+  messageId Int?         @map("message_id")
+  type      String
+  ref       String
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  message   MailMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@id([userId, key])
+  @@index([messageId])
+  @@map("mail_item")
+}
+
 model SiemConfig {
   id             Int       @id @default(1)
   target         String

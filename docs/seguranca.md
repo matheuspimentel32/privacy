@@ -17,7 +17,7 @@ Revisão feita pelo próprio desenvolvimento em 28/12/2026, com a OWASP ASVS ní
 | A09 Registro | Trilha conforme a OWASP ([trilha.md](trilha.md)), avisos de tentativas repetidas, envio ao SIEM | `security`, `trail`, `siem` |
 | A10 Exceções | Negar em caso de erro, mensagem genérica com código, transação desfeita | `security`, `owasp`, `trail` |
 
-O resultado em cada uma das 27 telas está em [owasp-por-tela.md](owasp-por-tela.md).
+O resultado em cada uma das 28 telas está em [owasp-por-tela.md](owasp-por-tela.md).
 
 ## Achados desta conferência, já corrigidos
 

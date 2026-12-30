@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Post, 
 import {
   type ActivityInput, activityInput, auditQuery, bulkIds, customFieldInput, customFieldUpdate, departmentInput, type DpiaInput, dpiaCreate, dpiaDecision, dpiaInput, dpiaLink, dpiaQuery, fieldConfigInput, fieldModule, type FieldModule, formatQuery, groupInput, guid, holderInput, idParam,
   interactionInput, inventoryQuery, listKey, line, lookupQuery, matrixUpdate, mergeInput, metadataFetch, optionItemInput, type OptionItemInput, optionItemUpdate, PARAMETER_KEYS, type ParameterKey, parameterUpdate, paging, processInput, reorderInput, requestInput, type RequestInput,
-  requestQuery, reviewDecision, riskAcceptance, riskAnalysis, roleInput, type RoleInput, siemInput, type SiemInput, ssoInput, type SsoInput, stepLabelsInput, toCsv, today, typedConfirm, versionOnly, withVersion,
+  dossierInput, type Locale, mailInput, type MailInput, requestQuery, reviewDecision, riskAcceptance, riskAnalysis, roleInput, type RoleInput, siemInput, type SiemInput, ssoInput, type SsoInput, stepLabelsInput, toCsv, today, typedConfirm, versionOnly, withVersion,
 } from '@csd/shared';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -30,6 +30,8 @@ import { InventoryService } from './inventory/inventory.service.js';
 import { InventoryReader } from './inventory/reader.js';
 import { LookupService } from './lookup/lookup.service.js';
 import { RequestsService } from './requests/requests.service.js';
+import { DossierService } from './dossier/dossier.service.js';
+import { MailService } from './mail/mail.service.js';
 import { SiemService } from './siem/siem.service.js';
 
 type Out<T extends z.ZodType> = z.output<T>;
@@ -45,6 +47,7 @@ const checked = (module: 'admin' | 'inventory', kind: string, raw: unknown) => (
 /** Reautenticação válida agora, para ações que só às vezes a exigem. */
 export const recentAuth = (minutes: number): boolean => { const at = actor().session.reauthAt; return !!at && Date.now() - at.getTime() <= minutes * 60_000; };
 
+const mailPage = z.strictObject({ page: z.coerce.number().int().min(1).max(100_000).default(1) });
 @Controller()
 export class SystemController {
   constructor(@Inject(Db) private readonly db: Db, @Inject(DashboardService) private readonly dash: DashboardService, @Inject(ExportService) private readonly exports: ExportService, @Inject(BrandService) private readonly brand: BrandService) {}
@@ -177,9 +180,17 @@ export class RequestsController {
 const processUpdate = withVersion(processInput), departmentUpdate = withVersion(departmentInput), roleUpdate = withVersion(roleInput), userActive = z.strictObject({ active: z.boolean(), version: z.number().int().nonnegative() });
 const userQuery = z.strictObject({ q: line(120).default(''), ...paging }), stepsModule = z.enum(['inventory', 'dpia']), paramKey = z.enum(PARAMETER_KEYS as [ParameterKey, ...ParameterKey[]]), itemList = z.union([listKey, z.string().regex(/^custom:\d{1,9}$/)]);
 
+@Controller()
+export class DossierController {
+  constructor(@Inject(DossierService) private readonly dossiers: DossierService) {}
+  @Post('inventory/activities/:id/dossier') @HttpCode(200) @CanDo('inventory', 'export') fromActivity(@Id() id: number, @Body(zod(dossierInput)) d: { locale: Locale }) { return this.dossiers.request(id, d.locale); }
+  @Post('dpias/:id/dossier') @HttpCode(200) @CanDo('dpia', 'export') fromDpia(@Id() id: number, @Body(zod(dossierInput)) d: { locale: Locale }) { return this.dossiers.requestFromDpia(id, d.locale); }
+  @Post('dossiers/check') @HttpCode(200) @CanView('inventory') check(@Body() raw: unknown) { return this.dossiers.check(raw); }
+}
+
 @Controller('admin')
 export class AdminController {
-  constructor(@Inject(Db) private readonly db: Db, @Inject(CatalogService) private readonly catalog: CatalogService, @Inject(SecurityService) private readonly security: SecurityService, @Inject(BackupService) private readonly backup: BackupService, @Inject(BrandService) private readonly brand: BrandService, @Inject(ExportService) private readonly exports: ExportService, @Inject(Params) private readonly params: Params, @Inject(SiemService) private readonly siem: SiemService) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(CatalogService) private readonly catalog: CatalogService, @Inject(SecurityService) private readonly security: SecurityService, @Inject(MailService) private readonly mail: MailService, @Inject(BackupService) private readonly backup: BackupService, @Inject(BrandService) private readonly brand: BrandService, @Inject(ExportService) private readonly exports: ExportService, @Inject(Params) private readonly params: Params, @Inject(SiemService) private readonly siem: SiemService) {}
   /* Listas */
   @Get('lists') @CanView('admin') lists() { return this.catalog.overview(); }
   @Get('lists/template') @CanEdit('admin') listTemplate(@Res() res: Response) { template(res, 'CSD_Privacy_modelo_listas.csv', LIST_COLUMNS); }
@@ -245,6 +256,11 @@ export class AdminController {
   @Get('siem') @CanView('admin') siemView() { return this.siem.view(); }
   @Put('siem') @HttpCode(204) @CanEdit('admin') @Reauth() siemSave(@Body(zod(siemInput)) d: SiemInput) { return this.siem.save(d); }
   @Post('siem/test') @HttpCode(204) @CanEdit('admin') @Reauth() siemTest() { return this.siem.test(); }
+  /* Avisos por e-mail */
+  @Get('mail') @CanView('admin') mailView() { return this.mail.view(); }
+  @Get('mail/messages') @CanView('admin') mailHistory(@Query(zod(mailPage)) q: { page: number }) { return this.mail.history(q.page); }
+  @Put('mail') @HttpCode(204) @CanEdit('admin') @Reauth() mailSave(@Body(zod(mailInput)) d: MailInput) { return this.mail.save(d); }
+  @Post('mail/test') @HttpCode(204) @CanEdit('admin') @Reauth() mailTest() { return this.mail.test(); }
   /* Identidade visual */
   @Put('brand/:slot') @CanEdit('admin') @Reauth() saveLogo(@Param('slot', zod(brandSlot)) slot: BrandSlot, @Body() raw: unknown, @Query('dark', zod(z.enum(['true', 'false']))) dark: string) { return this.brand.save(slot, raw, dark === 'true'); }
   @Delete('brand/:slot') @HttpCode(204) @CanEdit('admin') @Reauth() removeLogo(@Param('slot', zod(brandSlot)) slot: BrandSlot) { return this.brand.remove(slot); }

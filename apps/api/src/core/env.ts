@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { readCredential } from '../mail/graph.js';
 
 const minutes = (d: number) => z.coerce.number().int().positive().default(d);
 const schema = z.object({
@@ -25,6 +26,10 @@ const schema = z.object({
   AUDIT_BUCKET: z.string().min(1),
   S3_ACCESS_KEY_ID: z.string().default(''),
   S3_SECRET_ACCESS_KEY: z.string().default(''),
+  /** Avisos por e-mail (ADR 0022). "simulated": nada sai do sistema. O envio real só liga com "graph" e o certificado. */
+  MAIL_MODE: z.enum(['simulated', 'graph', '']).default('').transform((v) => v || 'simulated'),
+  /** PEM com o certificado e a chave privada, em base64. Fica no cofre de segredos, nunca no banco. */
+  MAIL_CERTIFICATE: z.string().default(''),
   WEB_DIST: z.string().default(''),
   JOBS_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
 });
@@ -41,6 +46,8 @@ export function loadEnv(src: Record<string, string | undefined> = process.env): 
   for (const k of ['AUTH_MODE', 'AUTH_BYPASS', 'DISABLE_AUTH', 'SKIP_AUTH']) if (src[k]) bad.push(`${k} não é aceito: não existe modo sem autenticação`);
   if (src.NODE_TLS_REJECT_UNAUTHORIZED === '0') bad.push('verificação de certificado desligada');
   try { parseKeys(e.CONFIG_ENCRYPTION_KEY); } catch { bad.push('CONFIG_ENCRYPTION_KEY deve ter o formato id:base64 com 32 bytes'); }
+  if (e.MAIL_MODE === 'graph' && !e.MAIL_CERTIFICATE) bad.push('MAIL_MODE=graph exige MAIL_CERTIFICATE');
+  if (e.MAIL_CERTIFICATE) try { readCredential(e.MAIL_CERTIFICATE); } catch { bad.push('MAIL_CERTIFICATE deve ter o certificado e a chave RSA correspondente, em PEM e base64'); }
   if (e.APP_ENV === 'DEV') {
     if (!isLocal(e.APP_BASE_URL)) bad.push('APP_ENV=DEV só funciona em localhost');
   } else {

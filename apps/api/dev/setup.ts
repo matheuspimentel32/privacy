@@ -1,7 +1,7 @@
 /** Prepara o ambiente local: baldes, SSO de desenvolvimento, grupos e dois departamentos fictícios. Recusa rodar fora de DEV. */
 import { CreateBucketCommand, HeadBucketCommand, S3Client } from '@aws-sdk/client-s3';
 import { GROUPS, ISSUER, TENANT } from '@csd/dev-idp';
-import { fold, MODULES } from '@csd/shared';
+import { fold, MAIL_TYPES, MODULES } from '@csd/shared';
 import { CLAIMS, normalizeCert } from '../src/auth/saml.service.js';
 import { Db } from '../src/core/db.js';
 import { loadEnv } from '../src/core/env.js';
@@ -30,6 +30,8 @@ await db.tx(async (tx, log) => {
     const d = await tx.department.upsert({ where: { nameKey: fold(name) }, create: { name, nameKey: fold(name) }, update: {} });
     await tx.groupDepartment.upsert({ where: { objectId }, create: { objectId, name: `Grupo ${name}`, departmentId: d.id }, update: {} });
   }
+  // Envio simulado, só para as pessoas fictícias.
+  await tx.mailConfig.upsert({ where: { id: 1 }, update: {}, create: { domains: ['example.com'], types: [...MAIL_TYPES], updatedAt: new Date() } });
   log({ module: 'admin', action: 'sso_activated', actorType: 'system', reason: 'dev', severity: 9 });
 });
 await db.client.$disconnect();

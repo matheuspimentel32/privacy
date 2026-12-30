@@ -67,8 +67,8 @@ export class InventoryService {
     const names = await people(tx, history.map((h) => h.actorId)), waiting = a.status === 'PENDING' || a.displayStatus === 'EXPIRED';
     return {
       ...a, custom: custom.get(id) ?? [], dpia: dpia && inScope(access.view.dpia, a.departmentId) ? { id: dpia.id, status: shownStatus(dpia.status, dpia.decisions[0]?.reassessOn) } : null, dpiaDraft: dpia?.status === 'DRAFT',
-      history: history.map((h) => ({ kind: h.decision, note: h.note, at: h.createdAt, by: h.actorId ? (names.get(h.actorId) ?? null) : null })),
-      can: { edit: inScope(access.edit.inventory, a.departmentId), review: access.caps.reviewInventory && waiting && a.editedBy !== userId, selfEdited: access.caps.reviewInventory && waiting && a.editedBy === userId, export: access.caps.export },
+      history: history.map((h) => ({ kind: h.decision, note: h.note, at: h.createdAt, byId: h.actorId, by: h.actorId ? (names.get(h.actorId) ?? null) : null })),
+      can: { edit: inScope(access.edit.inventory, a.departmentId), review: access.caps.reviewInventory && waiting && a.editedBy !== userId, selfEdited: access.caps.reviewInventory && waiting && a.editedBy === userId, export: access.caps.export, dossier: access.caps.export && inScope(access.view.dpia, a.departmentId) },
     };
   }
 

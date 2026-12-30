@@ -1,6 +1,6 @@
 # Só a estrutura dos segredos. Os valores são gravados pela DOP, fora do Terraform e do git.
 locals {
-  app_secrets     = ["DATABASE_URL", "CONFIG_ENCRYPTION_KEY", "SESSION_SECRET"]
+  app_secrets     = concat(["DATABASE_URL", "CONFIG_ENCRYPTION_KEY", "SESSION_SECRET"], var.mail_mode == "graph" ? ["MAIL_CERTIFICATE"] : [])
   migrate_secrets = ["MIGRATION_DATABASE_URL"]
 }
 resource "aws_secretsmanager_secret" "main" {
@@ -91,6 +91,7 @@ resource "aws_ecs_task_definition" "app" {
       S3_REGION    = var.region
       S3_BUCKET    = aws_s3_bucket.files.id
       AUDIT_BUCKET = aws_s3_bucket.audit.id
+      MAIL_MODE    = var.mail_mode
     } : { name = k, value = v }]
     secrets          = [for s in local.app_secrets : { name = s, valueFrom = aws_secretsmanager_secret.main[s].arn }]
     logConfiguration = { logDriver = "awslogs", options = { awslogs-group = aws_cloudwatch_log_group.main["app"].name, awslogs-region = var.region, awslogs-stream-prefix = "app" } }

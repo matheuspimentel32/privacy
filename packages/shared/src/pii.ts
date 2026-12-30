@@ -7,5 +7,8 @@ export function containsHolderData(text: string, allowed: readonly string[] = []
   const s = text.normalize('NFKC').replace(/[\u200b-\u200f\u2060\ufeff\u00ad]/g, ''), ok = new Set(allowed.filter(Boolean).map((e) => e.toLowerCase()));
   return CPF.test(s) || [...s.matchAll(EMAILS)].some(([m]) => !ok.has(m.replace(/[.?!]+$/, '').toLowerCase()));
 }
+const CPFS = new RegExp(CPF.source, 'g');
+/** Troca CPF e e-mail por uma marca, em arquivo que sai do sistema. Não reconhece nome. */
+export const maskHolderData = (text: string): string => text.replace(CPFS, '[CPF]').replace(EMAILS, '[e-mail]');
 /** Trecho do modelo de resposta que ainda não foi preenchido. */
 export const hasPlaceholder = (text: string): boolean => /\[[^\]]*\]|\{(protocolo|natureza|titular|encarregado|email)\}/.test(text);

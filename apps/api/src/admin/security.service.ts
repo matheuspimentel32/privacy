@@ -11,7 +11,7 @@ import { AppError, conflict, invalid, notFound, refuse } from '../core/errors.js
 import { Params } from '../core/params.js';
 
 /** Estes grupos alteram segurança ou prazos legais e pedem reautenticação. */
-export const CRITICAL_PARAMS: readonly ParameterKey[] = ['security', 'audit', 'requests', 'deadlines', 'risk', 'officer'];
+export const CRITICAL_PARAMS: readonly ParameterKey[] = ['security', 'audit', 'requests', 'deadlines', 'risk', 'officer', 'notifications'];
 const ADMIN_GROUP: Prisma.GroupRoleWhereInput = { role: { permissions: { some: { module: 'admin', level: 2 } } } };
 const capsOf = (r: Record<Capability, boolean>) => Object.fromEntries(CAPABILITIES.map((c) => [c, r[c]])) as Record<Capability, boolean>;
 
@@ -139,7 +139,7 @@ export class SecurityService {
       const { count } = await tx.appUser.updateMany({ where: { id, deletedAt: null }, data: { name: null, email: null, objectId: null, groups: [], active: false, deletedAt: new Date(), version: { increment: 1 } } });
       if (!count) throw notFound();
       await tx.session.deleteMany({ where: { userId: id } });
-      await tx.notification.deleteMany({ where: { userId: id } });
+      await tx.notification.deleteMany({ where: { userId: id } }); await tx.mailItem.deleteMany({ where: { userId: id } }); await tx.mailMessage.deleteMany({ where: { userId: id } });
       log({ module: 'admin', action: 'user_erased', entityType: 'app_user', entityId: id, severity: 7 });
     });
   }

@@ -63,6 +63,15 @@ variable "siem" {
     error_message = "Informe só a rede do SIEM, com máscara /24 ou menor."
   }
 }
+variable "mail_mode" {
+  description = "Avisos por e-mail (ADR 0022). \"graph\" envia pela Microsoft e exige o segredo MAIL_CERTIFICATE."
+  type        = string
+  default     = "simulated"
+  validation {
+    condition     = contains(["simulated", "graph"], var.mail_mode)
+    error_message = "Use simulated ou graph."
+  }
+}
 variable "db_instance_class" { type = string }
 variable "db_storage_gb" { type = number }
 variable "audit_lock_days" {

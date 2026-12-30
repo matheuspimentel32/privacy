@@ -8,6 +8,7 @@ import { Chip, Empty, Loaded, Page, Pager, Table, Tabs } from '../../ui/data.js'
 import { Dialog, ErrorNote, issueOf, Note, useAction, useFeedback } from '../../ui/feedback.js';
 import { Btn, Check, Field, NumberInput, Select, Text } from '../../ui/form.js';
 import { back, ParamForm, ReauthBar, useCanEdit } from './common.js';
+import { MailSection } from './mail.js';
 import { SiemTab } from './siem.js';
 
 interface Role extends RoleInput { id: number; key: string | null; version: number; groups: number; own: boolean }
@@ -68,5 +69,5 @@ function People() {
 }
 export function NotificationSettingsPage() {
   const { t } = useI18n();
-  return <Page title={t('admin.notifications')} intro={t('notifications.intro')} back={back(t('module.admin'))}><ParamForm name="notifications" title={t('notifications.active')}>{(v, put, _i, disabled) => <ul className="flex flex-col gap-2">{(['requestDue', 'dpiaPending', 'riskAnalysis', 'riskAcceptance', 'acceptanceDue', 'dpiaDraft', 'dpiaDivergence', 'transferUnknown', 'returned', 'reviewDue', 'certificateDue'] as const).map((k) => <li key={k} className="border-t border-line pt-1"><Check checked={v[k]} disabled={disabled} onChange={(x) => put({ [k]: x })}>{t(`notifications.${k}`)}<span className="block text-sm text-muted">{t(`notifications.${k}To`)}</span></Check></li>)}</ul>}</ParamForm><Note>{t('notifications.always')}</Note></Page>;
+  return <Page title={t('admin.notifications')} intro={t('notifications.intro')} back={back(t('module.admin'))}><ReauthBar /><ParamForm name="notifications" title={t('notifications.active')}>{(v, put, _i, disabled) => <ul className="flex flex-col gap-2">{(['requestDue', 'dpiaPending', 'riskAnalysis', 'riskAcceptance', 'acceptanceDue', 'dpiaDraft', 'dpiaDivergence', 'transferUnknown', 'returned', 'reviewDue', 'certificateDue'] as const).map((k) => <li key={k} className="border-t border-line pt-1"><Check checked={v[k]} disabled={disabled} onChange={(x) => put({ [k]: x })}>{t(`notifications.${k}`)}<span className="block text-sm text-muted">{t(`notifications.${k}To`)}</span></Check></li>)}</ul>}</ParamForm><Note>{t('notifications.always')}</Note><MailSection /></Page>;
 }

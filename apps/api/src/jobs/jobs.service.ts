@@ -8,6 +8,7 @@ import { CryptoService } from '../core/crypto.js';
 import { errorInfo, logger } from '../core/logger.js';
 import { Refusals } from '../core/refusals.js';
 import { ExportService } from '../exports/export.service.js';
+import { MailService } from '../mail/mail.service.js';
 import { RequestsService } from '../requests/requests.service.js';
 import { SiemService } from '../siem/siem.service.js';
 
@@ -19,7 +20,7 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
   private timer: NodeJS.Timeout | undefined;
   constructor(@Inject(ENV) private readonly env: Env, @Inject(Db) private readonly db: Db, @Inject(ExportService) private readonly exports: ExportService, @Inject(AuditService) private readonly audit: AuditService,
     @Inject(Refusals) private readonly refusals: Refusals, @Inject(CryptoService) private readonly crypto: CryptoService, @Inject(SiemService) private readonly siem: SiemService,
-    @Inject(RequestsService) private readonly requests: RequestsService) {}
+    @Inject(RequestsService) private readonly requests: RequestsService, @Inject(MailService) private readonly mail: MailService) {}
 
   async onApplicationBootstrap(): Promise<void> {
     await this.started();
@@ -34,6 +35,8 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
     await boss.work('cleanup', () => this.guarded('cleanup', () => this.cleanup()));
     await boss.work('siem', () => this.guarded('siem', () => this.siem.flush()));
     await boss.work('retention', () => this.guarded('retention', () => this.requests.purgeHolders()));
+    await boss.work('mail', () => this.guarded('mail', () => this.mail.run()));
+    await boss.schedule('mail', '* * * * *', {}, { tz: 'America/Sao_Paulo' });
     // Uma vez por dia, de madrugada: um prazo digitado errado pode ser corrigido antes da remoção.
     await boss.schedule('retention', '45 3 * * *', {}, { tz: 'America/Sao_Paulo' });
     await boss.schedule('siem', '* * * * *', {}, { tz: 'America/Sao_Paulo' });
@@ -62,7 +65,7 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
   async cleanup(): Promise<void> {
     const now = new Date(), c = this.db.client;
     await this.exports.purge();
-    await this.siem.cleanup();
+    await this.siem.cleanup(); await this.mail.cleanup();
     // Sessão abandonada também tem fim registrado.
     await this.db.tx(async (tx, log) => {
       const old = await tx.session.findMany({ where: { expiresAt: { lt: now } }, select: { id: true, userId: true, kind: true }, take: 500 });

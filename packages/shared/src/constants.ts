@@ -136,7 +136,7 @@ export const LOOKUP: Record<LookupDimension, { summaries: ActivityOptionField[];
   locations: { summaries: ['personalData', 'systems'], columns: ['transferMechanism', 'transferContract', 'personalData', 'systems'] },
 };
 
-export const NOTIFICATION_TYPES = ['requestDue', 'dpiaPending', 'riskAnalysis', 'riskAcceptance', 'acceptanceDue', 'dpiaDraft', 'dpiaDivergence', 'transferUnknown', 'returned', 'reviewDue', 'certificateDue', 'riskNoAcceptor', 'rootUsed', 'auditChain', 'securityAlert', 'siemFailed'] as const;
+export const NOTIFICATION_TYPES = ['requestDue', 'dpiaPending', 'riskAnalysis', 'riskAcceptance', 'acceptanceDue', 'dpiaDraft', 'dpiaDivergence', 'transferUnknown', 'returned', 'reviewDue', 'certificateDue', 'riskNoAcceptor', 'rootUsed', 'auditChain', 'securityAlert', 'siemFailed', 'mailFailed', 'mailCertificate'] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export const SIEM_FORMATS = ['LEEF', 'CEF', 'JSON'] as const;
@@ -151,5 +151,13 @@ export type SiemTarget = keyof typeof SIEM_TARGETS;
 /** Motivos de falha no envio. O erro técnico não sai do servidor. */
 export const SIEM_FAILURES = ['DNS', 'ADDRESS', 'CONNECT', 'TIMEOUT', 'CERTIFICATE', 'AUTH', 'REJECTED'] as const;
 export type SiemFailure = (typeof SIEM_FAILURES)[number];
+
+/** Avisos que também saem por e-mail (ADR 0022). */
+export const MAIL_TYPES = ['requestDue', 'dpiaPending', 'riskAnalysis', 'riskAcceptance', 'acceptanceDue', 'returned', 'reviewDue', 'dpiaDraft'] as const;
+export type MailType = (typeof MAIL_TYPES)[number];
+export const MAIL_STATUS = ['QUEUED', 'SENDING', 'SENT', 'SIMULATED', 'FAILED', 'REFUSED', 'CANCELED'] as const;
+export type MailStatus = (typeof MAIL_STATUS)[number];
+export const MAIL_FAILURES = ['AUTH', 'DENIED', 'REJECTED', 'BUSY', 'CONNECT', 'TIMEOUT', 'INTERRUPTED', 'DOMAIN', 'NO_ADDRESS'] as const;
+export type MailFailure = (typeof MAIL_FAILURES)[number];
 
 export const PAGE_SIZE = 10;

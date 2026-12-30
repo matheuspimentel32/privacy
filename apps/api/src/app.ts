@@ -17,7 +17,7 @@ import { AccessGuard } from './auth/guard.js';
 import { RootService } from './auth/root.service.js';
 import { SamlService } from './auth/saml.service.js';
 import { SessionService } from './auth/session.service.js';
-import { AdminController, AuditController, DpiaController, InventoryController, LookupController, RequestsController, SystemController } from './controllers.js';
+import { AdminController, AuditController, DossierController, DpiaController, InventoryController, LookupController, RequestsController, SystemController } from './controllers.js';
 import { CryptoService } from './core/crypto.js';
 import { Db } from './core/db.js';
 import { ENV, type Env } from './core/env.js';
@@ -26,6 +26,7 @@ import { Refusals } from './core/refusals.js';
 import { errorInfo, logger } from './core/logger.js';
 import { Params } from './core/params.js';
 import { DashboardService } from './dashboard/dashboard.service.js';
+import { DossierService } from './dossier/dossier.service.js';
 import { DpiaService } from './dpia/dpia.service.js';
 import { DpiaLink } from './dpia/link.js';
 import { ExportService } from './exports/export.service.js';
@@ -36,17 +37,19 @@ import { InventoryService } from './inventory/inventory.service.js';
 import { InventoryReader } from './inventory/reader.js';
 import { JobsService } from './jobs/jobs.service.js';
 import { LookupService } from './lookup/lookup.service.js';
+import { MailOccasions } from './mail/occasions.js';
+import { MailService } from './mail/mail.service.js';
 import { RequestsService } from './requests/requests.service.js';
 import { SiemService } from './siem/siem.service.js';
 
-export const CONTROLLERS = [SystemController, AuthController, InventoryController, LookupController, DpiaController, RequestsController, AdminController, AuditController];
+export const CONTROLLERS = [SystemController, AuthController, InventoryController, LookupController, DpiaController, RequestsController, AdminController, AuditController, DossierController];
 @Module({})
 export class AppModule {
   static with(env: Env): DynamicModule {
     return {
       module: AppModule, controllers: CONTROLLERS,
       providers: [{ provide: ENV, useValue: env }, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_FILTER, useClass: ErrorFilter }, Db, Refusals, CryptoService, Params, SessionService, SamlService, RootService, OptionsService, CatalogService, SecurityService,
-        BackupService, BrandService, AuditService, InventoryReader, InventoryService, ImportService, LookupService, DpiaLink, DpiaService, RequestsService, DashboardService, Storage, ExportService, Reports, SiemService, JobsService],
+        BackupService, BrandService, AuditService, InventoryReader, InventoryService, ImportService, LookupService, DpiaLink, DpiaService, RequestsService, MailOccasions, MailService, DashboardService, Storage, ExportService, Reports, DossierService, SiemService, JobsService],
     };
   }
 }
@@ -65,6 +68,7 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
   app.use('/api', (_: Request, res: Response, next: NextFunction) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   app.use('/api/auth/saml/acs', express.urlencoded({ extended: false, limit: '600kb', parameterLimit: 10 }));
   app.use('/api/admin/backup', express.raw({ type: 'application/octet-stream', limit: '50mb' }));
+  app.use('/api/dossiers', express.raw({ type: 'application/pdf', limit: '30mb' }));
   app.use('/api/admin/brand', express.raw({ type: 'image/png', limit: '512kb' }));
   app.use('/api', express.raw({ type: 'text/csv', limit: '2100kb' }));
   app.use('/api', express.json({ limit: '1mb', strict: true }));

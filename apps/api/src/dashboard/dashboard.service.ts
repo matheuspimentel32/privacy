@@ -8,6 +8,7 @@ import { Params } from '../core/params.js';
 import { DpiaService, substituteOff } from '../dpia/dpia.service.js';
 import { dpiaIn } from '../dpia/link.js';
 import { InventoryReader, TRANSFER_PENDING, TRANSFER_UNKNOWN, WITHOUT_DPIA } from '../inventory/reader.js';
+import { MAIL_CERT_DAYS, MailService } from '../mail/mail.service.js';
 import { protocol, RequestsService } from '../requests/requests.service.js';
 
 export interface Notice { key: string; type: NotificationType; variant: string; path: string; params: Record<string, string | number>; read: boolean }
@@ -17,7 +18,7 @@ const ALERTS: Record<'signin' | 'access', string[]> = { signin: ['login_failure'
 
 @Injectable()
 export class DashboardService {
-  constructor(@Inject(Db) private readonly db: Db, @Inject(Params) private readonly params: Params, @Inject(InventoryReader) private readonly reader: InventoryReader, @Inject(DpiaService) private readonly dpias: DpiaService, @Inject(RequestsService) private readonly requests: RequestsService) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(Params) private readonly params: Params, @Inject(InventoryReader) private readonly reader: InventoryReader, @Inject(DpiaService) private readonly dpias: DpiaService, @Inject(RequestsService) private readonly requests: RequestsService, @Inject(MailService) private readonly mail: MailService) {}
 
   /** Cada bloco só aparece para quem consulta o módulo de origem. */
   async summary() {
@@ -77,6 +78,9 @@ export class DashboardService {
     if (access.levels.admin) {
       const siem = await c.siemConfig.findUnique({ where: { id: 1 }, select: { enabled: true, failing: true, lastDeliveryAt: true, version: true } });
       if (siem?.enabled && siem.failing) add('siemFailed', siem.version, siem.lastDeliveryAt?.toISOString() ?? '', '/administracao/seguranca?aba=siem', {});
+      const lost = await this.mail.failures(), cert = this.mail.certificate();
+      if (lost.count) add('mailFailed', lost.last, '', '/administracao/notificacoes', { count: lost.count });
+      if (cert && cert.days <= MAIL_CERT_DAYS) add('mailCertificate', cert.validTo, cert.days < 0 ? 'v' : 'a', '/administracao/notificacoes', { days: Math.abs(cert.days) }, cert.days < 0 ? 'late' : '');
     }
     if (access.levels.audit || access.levels.admin) {
       const since = new Date(Date.now() - 7 * 86_400_000);

@@ -1,7 +1,8 @@
+import { LOCALES } from './i18n/index.js';
 import { z } from 'zod';
 import {
   ACTIVITY_OPTION_FIELDS, CAPABILITIES, DPIA_OPTION_FIELDS, FIELD_MODULES, LIST_KEYS, LOOKUP_DIMENSIONS, MARKERS, MECHANISMS, MODULES, REQUEST_STATUS,
-  ACTIVITY_STATUS, DPIA_FILTERS, SIEM_FORMATS, SIEM_TARGETS, type SiemTarget, type ActivityOptionField, type DpiaOptionField, type Marker,
+  ACTIVITY_STATUS, DPIA_FILTERS, MAIL_TYPES, SIEM_FORMATS, SIEM_TARGETS, type SiemTarget, type ActivityOptionField, type DpiaOptionField, type Marker,
 } from './constants.js';
 import { isDay } from './dates.js';
 
@@ -210,6 +211,14 @@ export const siemInput = z.strictObject({
   need('headerName', d.target === 'HTTPS' && !d.headerName);
 });
 export type SiemInput = z.infer<typeof siemInput>;
+const uuid = z.union([z.literal(''), z.string().trim().toLowerCase().pipe(z.guid())]);
+export const mailInput = z.strictObject({
+  sender: email, tenantId: uuid, clientId: uuid,
+  domains: z.array(z.string().trim().toLowerCase().max(120).refine((d) => d.includes('.') && d.split('.').every((x) => /^[a-z0-9-]+$/.test(x)))).max(20).transform((l) => [...new Set(l)]),
+  types: z.array(z.enum(MAIL_TYPES)).max(MAIL_TYPES.length).transform((l) => [...new Set(l)]), version,
+});
+export type MailInput = z.infer<typeof mailInput>;
+export const dossierInput = z.strictObject({ locale: z.enum(LOCALES) });
 export const metadataFetch = z.strictObject({ url: https });
 export const typedConfirm = z.strictObject({ confirmation: line(40), version: version.optional() });
 export const rootLogin = z.strictObject({ username: z.string().max(100), password: z.string().max(200) });

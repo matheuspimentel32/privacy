@@ -11,7 +11,7 @@ Em 28/12/2026 o dono do produto adotou os padrões da seção 21.B e depois resp
 |---|---|---|
 | P1 | **Alterada:** a solicitação guarda nome e e-mail do titular ([ADR 0013](0013-contato-do-titular.md)) | Confirmada |
 | P2 | Departamento vem de grupo do Entra ID | Confirmada |
-| P3 | Avisos só dentro do sistema, neste momento | Confirmada |
+| P3 | Avisos só dentro do sistema, neste momento | Substituída pelo [ADR 0022](0022-avisos-por-email.md) |
 | P4 | **Alterada:** residual Alto ou Crítico passa pelo Encarregado, por GRC e pelo aceite do departamento ([ADR 0020](0020-aceite-de-risco.md)) | Confirmada |
 | P5 | Faixas da matriz da seção 12.4. Podem mudar pela tela | Confirmada |
 | P6 | Revisão em 365 dias, com intervalo e início do próximo ciclo definidos pela tela ([ADR 0014](0014-ciclo-de-revisao.md)) | Confirmada |

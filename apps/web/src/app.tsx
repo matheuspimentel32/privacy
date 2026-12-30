@@ -22,6 +22,7 @@ import { DpiaFormPage, NewDpiaPage } from './pages/dpia-form.js';
 import { DpiaListPage } from './pages/dpia-list.js';
 import { ActivityPage, ActivityFormPage } from './pages/activity.js';
 import { ImportPage, InventoryPage } from './pages/inventory.js';
+import { DossierCheckPage } from './pages/dossier.js';
 import { LoginPage, RootSetupPage } from './pages/login.js';
 import { LookupPage } from './pages/lookup.js';
 import { AccessPage, NoticesPage } from './pages/personal.js';
@@ -97,6 +98,7 @@ export const router = createBrowserRouter([{
     { element: <Gate />, children: [
       { path: '/', element: <Home /> }, { path: '/avisos', element: <NoticesPage /> }, { path: '/meu-acesso', element: <AccessPage /> },
       page('/inventario', 'inventory', <InventoryPage />), page('/inventario/nova', 'inventory', <ActivityFormPage key="nova" />, 2), page('/inventario/importar', 'inventory', <ImportPage />, 2), page('/inventario/:id', 'inventory', <ActivityPage />), page('/inventario/:id/editar', 'inventory', <ActivityFormPage key="editar" />, 2),
+      page('/inventario/conferir-dossie', 'inventory', <DossierCheckPage />),
       page('/consulta', 'lookup', <LookupPage />),
       page('/dpias', 'dpia', <DpiaListPage />), page('/dpias/novo', 'dpia', <NewDpiaPage />, 2), page('/dpias/:id', 'dpia', <DpiaDetailPage />), page('/dpias/:id/editar', 'dpia', <DpiaFormPage />, 2),
       page('/titulares', 'requests', <RequestListPage />), page('/titulares/nova', 'requests', <RequestFormPage />, 2), page('/titulares/:id', 'requests', <RequestDetailPage />),
