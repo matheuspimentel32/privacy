@@ -79,6 +79,11 @@ describe('acesso', () => {
     try { expect((await b.post(`/inventory/activities/${activityId}/dossier`, { locale: 'pt-BR' })).status).toBe(404); } finally { await h.c.role.updateMany({ where: { key: 'staff' }, data: { export: false } }); }
     const r = await cgdp.post(`/inventory/activities/${activityId}/dossier`, { locale: 'pt-BR' }); for (const u of ['', '/file']) expect((await dpo.get(`/exports/${r.body.id}${u}`)).status).toBe(404);
   });
+  it('quem vê os DPIAs de todos, mas o inventário só do seu departamento, não gera o de outro', async () => {
+    const activityId = await make(), id = (await cgdp.post('/dpias', { activityId })).body.id as number, both = await h.login('colaborador-b'), role = await h.c.role.findFirstOrThrow({ where: { key: 'auditor' }, include: { groups: true } }), at = { roleId_module: { roleId: role.id, module: 'inventory' } };
+    const mine = await h.c.session.findFirstOrThrow({ where: { userId: both.userId! }, orderBy: { createdAt: 'desc' } }); await h.c.session.update({ where: { id: mine.id }, data: { groups: [...mine.groups, role.groups[0]!.objectId] } }); await h.c.rolePermission.update({ where: at, data: { level: 0 } });
+    try { expect((await both.get(`/dpias/${id}`)).status).toBe(200); expect((await both.get(`/inventory/activities/${activityId}`)).status).toBe(404); expect((await both.get(`/dpias/${id}`)).body.can.dossier).toBe(false); for (const u of [`/inventory/activities/${activityId}/dossier`, `/dpias/${id}/dossier`]) expect((await both.post(u, { locale: 'pt-BR' })).status).toBe(404); } finally { await h.c.rolePermission.update({ where: at, data: { level: 1 } }); }
+  });
   it('quem não vê DPIA não gera: o dossiê traria o que a pessoa não pode ver', async () => {
     const activityId = await make(), role = await h.c.role.findFirstOrThrow({ where: { key: 'auditor' } }), at = { roleId_module: { roleId: role.id, module: 'dpia' } }; await h.c.rolePermission.update({ where: at, data: { level: 0 } });
     try { expect((await auditor.post(`/inventory/activities/${activityId}/dossier`, { locale: 'pt-BR' })).status).toBe(404); } finally { await h.c.rolePermission.update({ where: at, data: { level: 1 } }); }

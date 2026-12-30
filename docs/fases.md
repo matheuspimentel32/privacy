@@ -17,7 +17,7 @@ Versão 1.0.0. Situação em 30/12/2026. As fases foram feitas em sequência, se
 
 ## Testado
 
-- 509 testes automáticos: 441 da API com PostgreSQL real, 61 das regras e textos, com cada definição comparada à LGPD, e 7 da tela. Cobertura da API: 94% das linhas e 80% dos desvios.
+- 510 testes automáticos: 442 da API com PostgreSQL real, 61 das regras e textos, com cada definição comparada à LGPD, e 7 da tela. Cobertura da API: 94% das linhas e 80% dos desvios.
 - 57 testes no navegador: instalação pela root, jornada completa dos módulos, OWASP Top 10 nas 28 telas e todas as telas em 390, 768, 1366 e 1920 px, com verificação automática de acessibilidade.
 - 126 travas de segurança desligadas uma a uma, todas acusadas por algum teste.
 - Ida e volta das migrations `0003` a `0007`, da `0010`, da `0011`, da `0012`, da `0013` e da `0014` em cópia temporária, com contagem por tabela igual.
