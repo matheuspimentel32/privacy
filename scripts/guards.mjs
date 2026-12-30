@@ -31,7 +31,7 @@ const LIST = [
   ['root desligada pelo parâmetro do servidor', SS, "return this.env.BREAKGLASS_ENABLED || (await this.db.client.ssoConfig.count({ where: { status: 'ACTIVE' } })) === 0;", 'return true;', 'root'],
   ['root: bloqueio por tentativas', R, 'if (r.lockedUntil && r.lockedUntil > new Date())', 'if (false)', 'root'],
   ['root: senha fraca', R, 'if (weakPassword(password) || (await this.check(password)).ok)', 'if (false)', 'root'],
-  ['root: código usado uma vez', R, '...(r.totp_last_step !== null ? { afterTimeStep: Number(r.totp_last_step) } : {})', '', 'root'],
+  ['root: confirmação com a senha', R, "if (!(await this.check(d.password)).ok) return this.failed('reauth');", '', 'root'],
   ['DPIA: autoaprovação', D, 'if (cur.submittedBy === userId)', 'if (false)', 'dpia'],
   ['DPIA: substituto só na ausência', D, 'if (substituteOff(officer, userId)) return', 'if (false) return', 'dpia'],
   ['DPIA: decisão não oferecida ao substituto', D, 'decide: waiting && !off && ', 'decide: waiting && ', 'dpia'],

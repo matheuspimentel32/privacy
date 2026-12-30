@@ -55,7 +55,7 @@ Gravidade: 1 a 4 informativa, 5 e 6 atenção, 7 a 10 crítica. Sem indicação,
 | Grupo | Ações |
 |---|---|
 | Entrada e sessão | `login`, `login_failure` (6), `logout` (2), `reauth` (5), `session_expired` (2 ou 3), `session_revoked`, `session_revalidated`, `session_invalid` (4) |
-| Conta root | `root_login` (9), `root_reset` (10), `root_password_changed` (9), `root_totp_enrolled` (9) |
+| Conta root | `root_login` (9), `root_reset` (10), `root_password_changed` (9). Até 30/12/2026, também `root_totp_enrolled` (9) |
 | Recusas | `access_denied` (5), `record_unavailable` (5), `route_unknown` (4), `csrf_failure` (7), `input_refused` (3 ou 5), `file_refused` (5 ou 8), `action_refused` (4 ou 7), `limit_exceeded` (6), `holder_data_refused` (5) |
 | Leitura | `record_viewed` (2), `lookup_viewed` (2), `users_viewed` (2), `audit_viewed` |
 | Inventário | `activity_created`, `activity_updated`, `activity_reviewed` (4 ou 6), `activity_returned` (4), `activity_exported` (5), `inventory_exported` (5), `inventory_imported` (5), `lookup_exported` (5) |

@@ -9,7 +9,7 @@ As telas seguem o molde do PMO-SI, a pedido do dono do produto: foco no branco e
 
 - **Barra superior:** 60 px, fixa, `#1f4e79`, com linha verde. Símbolo e nome à esquerda; avisos e idioma, com bandeiras, à direita.
 - **Menu:** branco, 240 px, item atual com fundo azul-claro e traço verde. Administração em grupos. Nome da pessoa e "Sair" no fim. No celular, abre pelo botão e desliza da esquerda.
-- **Entrada:** cartão de 416 px, botão da Microsoft e conta de emergência recolhida (ADR 0007).
+- **Entrada:** cartão de 416 px com usuário, senha e, depois de "ou", o botão da Microsoft (ADR 0007).
 - **Etiquetas:** cor, símbolo e texto. Verde, amarelo, vermelho, azul e cinza têm significados diferentes.
 - **Celular:** as linhas das tabelas viram blocos.
 - **Foco do teclado:** contorno amarelo com anel escuro.

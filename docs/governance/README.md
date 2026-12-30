@@ -24,7 +24,7 @@
 | `@nestjs/*`, `express`, `helmet`, `rxjs`, `reflect-metadata` | Servidor e cabeçalhos |
 | `@prisma/*`, `pg`, `pg-boss` | Banco e tarefas |
 | `@node-saml/node-saml`, `@xmldom/xmldom` | SAML |
-| `@node-rs/argon2`, `otplib`, `qrcode` | Conta root |
+| `@node-rs/argon2` | Conta root |
 | `@aws-sdk/client-s3` | Arquivos |
 | `pdfkit` | PDF |
 | `pino` | Log técnico |

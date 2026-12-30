@@ -51,13 +51,12 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   );
 }
 function Reauth({ done }: { done(): void }) {
-  const { t } = useI18n(), { me, refresh } = useSession(), [password, setPassword] = useState(''), [code, setCode] = useState(''), [error, setError] = useState<ApiError | null>(null);
+  const { t } = useI18n(), { me, refresh } = useSession(), [password, setPassword] = useState(''), [error, setError] = useState<ApiError | null>(null);
   if (me?.kind !== 'root') return <><p>{t('reauth.text')}</p><div className="flex justify-end"><Btn kind="primary" onClick={() => goTo('/api/auth/reauth')}>{t('reauth.action')}</Btn></div></>;
-  const send = async (e: FormEvent) => { e.preventDefault(); try { await api.post('/auth/root/reauth', { password, code }); await refresh(); done(); } catch (x) { setError(x as ApiError); } };
+  const send = async (e: FormEvent) => { e.preventDefault(); try { await api.post('/auth/root/reauth', { password }); await refresh(); done(); } catch (x) { setError(x as ApiError); } };
   return (
     <form onSubmit={(e) => void send(e)} className="flex flex-col gap-3"><p>{t('reauth.root')}</p><ErrorNote error={error} />
       <Field label={t('login.password')}>{(p) => <Text {...p} type="password" autoComplete="current-password" value={password} onChange={setPassword} max={200} />}</Field>
-      <Field label={t('login.code')}>{(p) => <Text {...p} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={setCode} max={6} />}</Field>
       <div className="flex justify-end"><Btn kind="primary" type="submit">{t('reauth.action')}</Btn></div>
     </form>
   );

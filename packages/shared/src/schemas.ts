@@ -194,10 +194,9 @@ export const siemInput = z.strictObject({
 export type SiemInput = z.infer<typeof siemInput>;
 export const metadataFetch = z.strictObject({ url: https });
 export const typedConfirm = z.strictObject({ confirmation: line(40), version: version.optional() });
-export const rootLogin = z.strictObject({ username: z.string().max(100), password: z.string().max(200), code: z.string().max(10).optional() });
+export const rootLogin = z.strictObject({ username: z.string().max(100), password: z.string().max(200) });
 export const rootPassword = z.strictObject({ password: z.string().min(14).max(200) });
-export const rootCode = z.strictObject({ code: z.string().regex(/^\d{6}$/) });
-export const rootReauth = z.strictObject({ password: z.string().max(200), code: z.string().regex(/^\d{6}$/) });
+export const rootReauth = z.strictObject({ password: z.string().max(200) });
 
 const optDate = z.union([z.literal(''), day]).default('');
 export const auditQuery = z.strictObject({

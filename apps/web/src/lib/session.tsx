@@ -3,7 +3,7 @@ import type { Capability, ModuleKey } from '@csd/shared';
 import { api, ApiError, setCsrf } from './api.js';
 
 export interface Me {
-  kind: 'sso' | 'root'; stage: 'PASSWORD' | 'TOTP' | 'READY'; userId: number | null; name: string; csrfToken: string; environment: 'DEV' | 'HML' | 'PRD'; roles: string[]; departments: { id: number; name: string }[];
+  kind: 'sso' | 'root'; stage: 'PASSWORD' | 'READY'; userId: number | null; name: string; csrfToken: string; environment: 'DEV' | 'HML' | 'PRD'; roles: string[]; departments: { id: number; name: string }[];
   levels: Record<ModuleKey, 0 | 1 | 2>; caps: Record<Capability, boolean>; allDepartments: boolean; session: { idleMinutes: number; expiresAt: string; revalidateAt: string | null; reauthUntil: string | null };
 }
 interface State { me: Me | null; loading: boolean; failed: ApiError | null; refresh(): Promise<void>; counters: { requests: number; notices: number }; refreshCounters(): void }

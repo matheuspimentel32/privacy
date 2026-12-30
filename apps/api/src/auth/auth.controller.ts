@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req, Res } from '@nestjs/common';
-import { rootCode, rootLogin, rootPassword, rootReauth } from '@csd/shared';
+import { rootLogin, rootPassword, rootReauth } from '@csd/shared';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { actor } from '../core/context.js';
@@ -130,11 +130,7 @@ export class AuthController {
     return this.root.login(d, res);
   }
   @Post('root/password') @HttpCode(200) @RootStage('PASSWORD')
-  async rootPassword(@Body(zod(rootPassword)) d: z.infer<typeof rootPassword>) { await this.root.changePassword(d.password, actor().session); return { stage: 'TOTP' }; }
-  @Post('root/totp/setup') @HttpCode(200) @RootStage('TOTP')
-  totpSetup() { return this.root.setupTotp(); }
-  @Post('root/totp') @HttpCode(200) @RootStage('TOTP')
-  async totp(@Body(zod(rootCode)) d: z.infer<typeof rootCode>) { await this.root.confirmTotp(d.code, actor().session); return { stage: 'READY' }; }
+  async rootPassword(@Body(zod(rootPassword)) d: z.infer<typeof rootPassword>) { await this.root.changePassword(d.password, actor().session); return { stage: 'READY' }; }
   @Post('root/reauth') @HttpCode(200) @AnySession()
   async rootReauth(@Body(zod(rootReauth)) d: z.infer<typeof rootReauth>) {
     const { session } = actor();

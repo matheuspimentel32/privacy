@@ -12,7 +12,7 @@ Revisão feita pelo próprio desenvolvimento em 28/12/2026, com a OWASP ASVS ní
 | A04 Criptografia | TLS verificado, AES-256-GCM, argon2id, KMS, rotação por identificador | `root`, `admin`, Terraform |
 | A05 Injeção | Prisma, texto escapado, XML sem DTD, fórmula neutralizada em CSV, logotipo reescrito | `security`, `saml`, `shared`, `owasp`, `brand` |
 | A06 Desenho | Separação de funções, controle de versão, idempotência | `dpia`, `inventory`, `admin` |
-| A07 Autenticação | SAML conferido, revalidação, confirmação de identidade, root com TOTP e bloqueio | `saml`, `root` |
+| A07 Autenticação | SAML conferido, revalidação, confirmação de identidade, root só com senha, troca obrigatória e bloqueio | `saml`, `root` |
 | A08 Integridade | Cadeia de hash, assinatura da cópia, Object Lock | `security`, `admin`; exclusão recusada no armazenamento local |
 | A09 Registro | Trilha conforme a OWASP ([trilha.md](trilha.md)), avisos de tentativas repetidas, envio ao SIEM | `security`, `trail`, `siem` |
 | A10 Exceções | Negar em caso de erro, mensagem genérica com código, transação desfeita | `security`, `owasp`, `trail` |

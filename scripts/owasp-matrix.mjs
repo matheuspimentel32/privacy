@@ -18,7 +18,7 @@ ${rows.map((r) => `| ${r.name} | \`${r.route}\` | ${ITEMS.map((i) => (r.done[i] 
 |---|---|
 ${ITEMS.map((i) => `| ${i} | ${TESTS[i]} |`).join('\n')}
 
-Na Entrada, os itens cobrem: retorno só para o próprio sistema, conta root desligada com o SSO ativo, resposta do Entra ID sem assinatura recusada e registrada. A tela de primeiro acesso da root é testada em \`e2e/tests/root.spec.ts\` e \`apps/api/test/root.test.ts\`.
+Na Entrada, os itens cobrem: retorno só para o próprio sistema, conta de emergência sem senha padrão, resposta do Entra ID sem assinatura recusada e registrada. A tela de primeiro acesso da root é testada em \`e2e/tests/root.spec.ts\` e \`apps/api/test/root.test.ts\`.
 
 ## Todas as rotas da API
 

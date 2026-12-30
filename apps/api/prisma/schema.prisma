@@ -34,7 +34,7 @@ model Session {
   groups       String[]
   nameId       String?   @map("name_id")
   sessionIndex String?   @map("session_index")
-  /// Conta root: PASSWORD, TOTP ou READY.
+  /// Conta root: PASSWORD ou READY.
   stage        String    @default("READY")
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   lastSeenAt   DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
@@ -73,8 +73,6 @@ model RootAccount {
   id           Int       @id @default(1)
   passwordHash String    @map("password_hash")
   mustChange   Boolean   @default(true) @map("must_change")
-  totpSecret   String?   @map("totp_secret")
-  totpLastStep BigInt?   @map("totp_last_step")
   failures     Int       @default(0)
   lockedUntil  DateTime? @map("locked_until") @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)

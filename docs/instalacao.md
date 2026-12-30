@@ -21,7 +21,7 @@ O sistema não sobe com configuração incompleta ou insegura e informa o nome d
 
 ## 3. Conta root (antes de liberar o endereço para a rede)
 1. No servidor, na imagem `app`: `node dist/cli/root-reset.js`. A senha provisória aparece uma única vez.
-2. Entrar como `root`, trocar a senha e cadastrar o autenticador. Até lá, nada mais abre.
+2. Entrar como `root`, trocar a senha. Até lá, nada mais abre.
 3. Guardar a senha no cofre corporativo, com acesso de duas pessoas.
 
 ## 4. SSO no Entra ID
@@ -36,7 +36,7 @@ O sistema não sobe com configuração incompleta ou insegura e informa o nome d
 
 2. Atribuir ao aplicativo os grupos de perfil e de departamento. Quem estiver em mais de 150 grupos atribuídos não recebe a lista na declaração SAML.
 3. No sistema, em Administração, Segurança, Grupos: vincular o grupo de administradores. Sem ele, o SSO não ativa.
-4. Em Administração, Autenticação: ler os metadados, salvar o rascunho, testar e ativar. A root continua disponível, na seção "Conta de emergência" da entrada.
+4. Em Administração, Autenticação: ler os metadados, salvar o rascunho, testar e ativar. A root continua disponível na entrada, com usuário e senha.
 
 ## 5. Cadastros
 1. Importar listas e departamentos por CSV.
@@ -47,12 +47,12 @@ O sistema não sobe com configuração incompleta ou insegura e informa o nome d
 5. Uma pessoa autorizada importa o inventário real, no ambiente autorizado.
 
 ## Emergência: SSO fora do ar
-Na entrada, abrir "Conta de emergência" e usar a root, com a senha do cofre e o código do autenticador. Cada uso gera evento crítico e aviso. Depois do uso, trocar a senha: `node dist/cli/root-reset.js`.
+Na entrada, usar a root, com a senha do cofre. Cada uso gera evento crítico e aviso. Depois do uso, trocar a senha: `node dist/cli/root-reset.js`.
 
 Para desligar a root enquanto o SSO estiver ativo: `BREAKGLASS_ENABLED=false` e reiniciar.
 
 ## Trocar a chave de cifra
-Colocar a nova na frente: `k2:<nova>,k1:<antiga>`. A primeira cifra; as demais só decifram. Antes de retirar a antiga: refazer o cadastro da root (`root-reset.js`), que regrava o segredo do autenticador, e gerar novas cópias, porque as assinadas pela chave antiga deixam de ser aceitas.
+Colocar a nova na frente: `k2:<nova>,k1:<antiga>`. A primeira cifra; as demais só decifram. Antes de retirar a antiga: gerar novas cópias, porque as assinadas pela chave antiga deixam de ser aceitas.
 
 ## Voltar uma versão
-Subir a imagem anterior. As migrations `0001` e `0002` criam a estrutura; a volta delas é restaurar o backup do banco. As `0003` e `0004` têm `down.sql`. A volta da `0003` perde código HTTP, versão e servidor dos eventos, que deixam de conferir na cadeia: exporte a trilha antes. A volta da `0004` apaga o logotipo. As `0005`, `0006` e `0007` também têm `down.sql`: a volta apaga, nesta ordem, nome e e-mail dos titulares, o símbolo e o destino do SIEM. A volta da `0008` perde só a marca de sugestão dos processos. A cópia em JSON feita antes da `0005` não é aceita depois dela.
+Subir a imagem anterior. As migrations `0001` e `0002` criam a estrutura; a volta delas é restaurar o backup do banco. As `0003` e `0004` têm `down.sql`. A volta da `0003` perde código HTTP, versão e servidor dos eventos, que deixam de conferir na cadeia: exporte a trilha antes. A volta da `0004` apaga o logotipo. As `0005`, `0006` e `0007` também têm `down.sql`: a volta apaga, nesta ordem, nome e e-mail dos titulares, o símbolo e o destino do SIEM. A volta da `0008` perde só a marca de sugestão dos processos. Na volta da `0009`, a root precisa cadastrar o autenticador de novo. A cópia em JSON feita antes da `0005` não é aceita depois dela.
