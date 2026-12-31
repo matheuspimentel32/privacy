@@ -22,7 +22,7 @@ if (fresh) {
   const out = execFileSync(process.execPath, [tsx, 'src/cli/root-reset.ts'], { cwd: api, env }).toString();
   mkdirSync(join(root, '.dev'), { recursive: true }); writeFileSync(join(root, '.dev/e2e-root.txt'), /provisória: (\S+)/.exec(out)[1], { mode: 0o600 });
 } else {
-  run('dev/setup.ts');
+  run('dev/setup.ts'); run('test/e2e-setup.ts');
   // Todos os testes saem do mesmo endereço, em paralelo, e passariam do limite por minuto. O limite é testado em apps/api/test/barriers.test.ts.
   const db = new pg.Client(at(process.env.MIGRATION_DATABASE_URL)); await db.connect(); await db.query(`INSERT INTO parameter (key, value, version, updated_at) VALUES ('security', '{"requestsPerMinute":6000}', 1, now())`); await db.end();
 }

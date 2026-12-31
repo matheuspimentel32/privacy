@@ -1,5 +1,5 @@
 .PHONY: dev test check e2e image
-# Sobe tudo: banco, arquivos, IdP de desenvolvimento, servidor e tela.
+# Sobe tudo: banco, arquivos, servidor e tela.
 dev:
 	npm run dev
 test:

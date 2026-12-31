@@ -1,4 +1,4 @@
-// Sobe o ambiente local completo: banco, arquivos, IdP de desenvolvimento, servidor e tela.
+// Sobe o ambiente local completo: banco, arquivos, servidor e tela. O banco nasce sem nenhuma pessoa, só com a conta root.
 import { spawn, spawnSync } from 'node:child_process';
 import { createConnection } from 'node:net';
 const sh = (cmd) => { console.log(`> ${cmd}`); const r = spawnSync(cmd, { shell: true, stdio: 'inherit' }); if (r.status) process.exit(r.status ?? 1); };
@@ -15,12 +15,10 @@ sh('docker compose up -d --wait');
 sh('npm run build -w @csd/shared --silent');
 sh('npm run generate -w @csd/api --silent');
 sh('npm run migrate -w @csd/api --silent');
-if (!(await open(4100))) run('npm run start -w @csd/dev-idp --silent');
-await until(4100, 'O IdP de desenvolvimento');
 sh('npm run dev:setup -w @csd/api --silent');
 if (await open(3100)) { console.error('A porta 3100 já está em uso. Encerre o outro processo e tente de novo.'); stop(1); }
 run('npm run dev -w @csd/api --silent');
 await until(3100, 'O servidor');
 run('npm run dev -w @csd/web --silent');
 await until(5173, 'A tela').catch(() => undefined);
-console.log('\nPronto: http://localhost:5173\nPara encerrar, use Ctrl+C.');
+console.log('\nPronto: http://localhost:5173\nPrimeiro acesso: gere a senha da conta root com "npm run root:reset -w @csd/api".\nPara encerrar, use Ctrl+C.');

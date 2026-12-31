@@ -319,14 +319,16 @@ O que foi testado e o que não foi está em [docs/fases.md](docs/fases.md).
 
 ## 14. Desenvolvimento e testes
 
-Para experimentar em uma máquina local, com Node.js 24, Docker e Make, e somente com dados fictícios:
+Para experimentar em uma máquina local, com Node.js 24, Docker e Make:
 
 ```bash
 npm ci
 make dev
 ```
 
-Abra http://localhost:5173 e escolha "Entrar com a Microsoft". Um provedor local mostra uma pessoa fictícia por perfil. As portas 5173, 3100, 4100, 5442 e 8343 precisam estar livres.
+O banco nasce sem nenhuma pessoa, só com a conta root. Em outro terminal, gere a senha provisória dela com `npm run root:reset -w @csd/api`, abra http://localhost:5173 e entre com o usuário `root`. As portas 5173, 3100, 5442 e 8343 precisam estar livres.
+
+As pessoas fictícias existem só nos testes automatizados, em bancos próprios, e não entram no sistema.
 
 | Comando | O que faz |
 |---|---|

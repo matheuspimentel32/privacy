@@ -20,7 +20,7 @@
 
 ## Limites de escopo (não implementar)
 - Documentos de titulares, envio de e-mail ao titular, teste de legítimo interesse, prestadores de serviço, incidentes, abas Aderência e RACI.
-- Bypass de login ou modo sem autenticação. Em DEV, use o IdP local (`tools/dev-idp`), com uma pessoa por perfil.
+- Bypass de login ou modo sem autenticação. Em DEV, entre com a root. O IdP local (`tools/dev-idp`) e as pessoas fictícias são só dos testes automatizados.
 - Logotipo: enviado em Administração, Identidade visual (ADR 0012). Não versionar nem recriar. Sem envio, a tela mostra só "CSD Privacy". Nome de empresa não fica fixo no código.
 
 ## Dados
